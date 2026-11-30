@@ -32,7 +32,7 @@ function ExportCompaniesButton() {
   };
   return (
     <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.6rem' }}>
-      <button onClick={handleExport} disabled={loading} title="Export every company currently held across all baskets (incl. IPO Recommendations), with the baskets each is held in"
+      <button onClick={handleExport} disabled={loading} title="Export every company currently held across all baskets (incl. IPO Recommendations), with the baskets each is held in [deploy-check-20261130a]"
         style={{
           display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 0.9rem',
           borderRadius: '8px', border: '1px solid var(--panel-border)', background: 'var(--input-bg)',
