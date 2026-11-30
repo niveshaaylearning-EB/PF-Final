@@ -34,7 +34,13 @@ def _set_sqlite_pragmas(dbapi_conn, _record):
                           wait up to 10 seconds for the lock to clear.
     - cache_size / mmap_size: keep hot pages in memory, reduce disk I/O.
     - temp_store=MEMORY: temp tables in RAM, not disk.
+
+    SQLite-only -- confirmed live that this handler ran unconditionally for
+    every dialect and broke the very first Postgres connection with a
+    "syntax error at or near PRAGMA", since Postgres has no PRAGMA statement.
     """
+    if not SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+        return
     cur = dbapi_conn.cursor()
     cur.execute("PRAGMA journal_mode=WAL")
     cur.execute("PRAGMA synchronous=NORMAL")

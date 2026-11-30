@@ -143,8 +143,12 @@ export default function DashboardAssistant() {
 
           <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {messages.length === 0 && (
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '20px', lineHeight: 1.6 }}>
-                Ask anything about what's in this dashboard -- holdings, rebalance history, result-update status, corporate actions, watchlist, competitor data...
+              <div style={{
+                alignSelf: 'flex-start', maxWidth: '85%', padding: '8px 12px', borderRadius: '10px',
+                fontSize: '0.82rem', lineHeight: 1.5, background: 'var(--input-bg)', color: 'var(--text-main)',
+                border: '1px solid var(--panel-border)',
+              }}>
+                Hello! I'm the Niveshaay dashboard assistant. I can help with our seven baskets (holdings, rebalances, returns, gains, watchlist, result updates), the eight tracked competitor smallcases, and market or stock-level lookups. What would you like to know?
               </div>
             )}
             {messages.map((m, i) => (
