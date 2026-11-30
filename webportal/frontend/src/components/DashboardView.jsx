@@ -2,6 +2,49 @@ import { useMemo, useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { formatPercent, formatRupee, getColorClass } from '../App.jsx';
 import { BASKET_OPTIONS } from './Header.jsx';
+import { API_BASE } from '../api/base.js';
+
+// Consolidated company-holdings export (company name -> which baskets hold
+// it right now, IPO Recommendations included) -- generated fresh server-side
+// from portfolios.json on every click, so it's always as current as the
+// last rebalance pushed, no separate refresh step.
+function ExportCompaniesButton() {
+  const [loading, setLoading] = useState(false);
+  const handleExport = async () => {
+    setLoading(true);
+    try {
+      const resp = await fetch(`${API_BASE}/admin/companies-export`);
+      if (!resp.ok) throw new Error('Export failed');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'company-holdings.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      alert('Could not export the company list -- please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.6rem' }}>
+      <button onClick={handleExport} disabled={loading} title="Export every company currently held across all baskets (incl. IPO Recommendations), with the baskets each is held in"
+        style={{
+          display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 0.9rem',
+          borderRadius: '8px', border: '1px solid var(--panel-border)', background: 'var(--input-bg)',
+          color: 'var(--text-main)', fontSize: '0.8rem', fontWeight: 600,
+          cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1,
+        }}>
+        <i className={`fa-solid ${loading ? 'fa-spinner fa-spin' : 'fa-file-excel'}`} />
+        Export Company List
+      </button>
+    </div>
+  );
+}
 
 const PIE_COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899','#84cc16','#14b8a6','#a78bfa','#34d399'];
 
@@ -304,6 +347,8 @@ export default function DashboardView({ rows, avgMarketCap, medianPE, isIPO, onV
 
   return (
     <div className="dv-root">
+      <ExportCompaniesButton />
+
       {/* Row 1: Allocation + Key Insights + Risk & Valuation */}
       <div className="dv-row-top">
         <AllocationDonut rows={rows} />

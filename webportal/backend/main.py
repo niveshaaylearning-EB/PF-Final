@@ -123,6 +123,9 @@ app.include_router(_rollback_router)
 from watchlist import router as _watchlist_router
 app.include_router(_watchlist_router)
 
+from company_export import router as _company_export_router
+app.include_router(_company_export_router)
+
 
 # Daily smallcase auto-fetch + rebalance CHECK, both at 11:00 (server's local
 # clock), one after the other in the same run:
