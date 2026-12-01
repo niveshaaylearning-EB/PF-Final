@@ -430,6 +430,7 @@ import hashlib as _hashlib
 SMTP_FROM      = os.environ.get("SMTP_FROM",      "communication@niveshaay.com")
 SMTP_PASSWORD  = os.environ.get("SMTP_PASSWORD",  "")
 BREVO_API_KEY  = os.environ.get("BREVO_API_KEY",  "")
+ZOHO_CPAAS_API_KEY = os.environ.get("ZOHO_CPAAS_API_KEY", "")  # tried first for OTP email, ahead of Outlook SMTP / Brevo
 
 # In-memory fallback so OTP verify still works even if DB write failed
 # { email: {"code": str, "ts": float, "used": bool} }
@@ -460,11 +461,55 @@ def _verify_hmac_otp(email: str, code: str, window_minutes: int = 15) -> bool:
             return True
     return False
 
+def _send_email_otp_zoho_cpaas(to_email: str, code: str):
+    """Send OTP via Zoho CPaaS (cpaas.zoho.in). Raises on failure -- caller
+    falls back to Outlook SMTP / Brevo. The agent alias isn't needed in the
+    request; it's implicit in the API key itself (confirmed against a working
+    sample pulled from the Zoho CPaaS console for this account)."""
+    import requests as _req
+    html_body = (
+        f"<div>Hello,<br><br>"
+        f"Your Niveshaay Equity Basket Tracker login code is:<br><br>"
+        f"<b style='font-size:20px'>{code}</b><br><br>"
+        f"This code expires in 10 minutes.<br>"
+        f"If you didn't request this, ignore this email.<br><br>"
+        f"— NIA Tech Team</div>"
+    )
+    resp = _req.post(
+        "https://cpaas.zoho.in/v1.1/email/batch",
+        headers={
+            "accept": "application/json",
+            "content-type": "application/json",
+            "authorization": f"Zoho-enczapikey {ZOHO_CPAAS_API_KEY}",
+        },
+        json={
+            "from": {"address": SMTP_FROM},
+            "to": [{"email_address": {"address": to_email, "name": to_email}}],
+            "subject": f"NIA Login Code: {code}",
+            "htmlbody": html_body,
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    if str(data.get("message", "")).lower() != "ok":
+        raise RuntimeError(f"Zoho CPaaS returned unexpected response: {data}")
+    print(f"[EMAIL-OTP] Email sent via Zoho CPaaS to {to_email}")
+
+
 def send_email_otp(to_email: str, code: str):
-    """Send OTP via Outlook SMTP (smtp.office365.com:587)."""
+    """Send OTP -- Zoho CPaaS first, then Outlook SMTP (smtp.office365.com:587), then Brevo."""
     import smtplib
     from email.mime.text import MIMEText
     print(f"[EMAIL-OTP] Code for {to_email}: {code}")   # always log as fallback
+
+    if ZOHO_CPAAS_API_KEY:
+        try:
+            _send_email_otp_zoho_cpaas(to_email, code)
+            return
+        except Exception as e:
+            print(f"[EMAIL-OTP] Zoho CPaaS failed for {to_email}, falling back: {e}")
+
     if not SMTP_PASSWORD:
         # Fallback to Brevo if SMTP_PASSWORD not set
         if not BREVO_API_KEY:
