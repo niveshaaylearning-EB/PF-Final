@@ -1076,11 +1076,22 @@ def verify_email_otp(body: EmailOtpVerify, request: Request,
 def test_smtp():
     """Test email sending — returns success or detailed error. Admin debug only."""
     to = ADMIN_EMAIL
+    config = {
+        "zoho_cpaas_key_set": bool(ZOHO_CPAAS_API_KEY),
+        "smtp_password_set": bool(SMTP_PASSWORD),
+        "brevo_key_set": bool(BREVO_API_KEY),
+    }
+    if ZOHO_CPAAS_API_KEY:
+        try:
+            _send_email_otp_zoho_cpaas(to, "123456")
+            return {"ok": True, "msg": f"Test email sent to {to} via Zoho CPaaS", "provider_used": "zoho_cpaas", **config}
+        except Exception as e:
+            return {"ok": False, "error": f"Zoho CPaaS failed: {e}", "provider_used": None, **config}
     try:
         send_email_otp(to, "123456")
-        return {"ok": True, "msg": f"Test email sent to {to}", "smtp_password_set": bool(SMTP_PASSWORD), "brevo_key_set": bool(BREVO_API_KEY)}
+        return {"ok": True, "msg": f"Test email sent to {to}", "provider_used": "outlook_smtp" if SMTP_PASSWORD else "brevo", **config}
     except Exception as e:
-        return {"ok": False, "error": str(e), "smtp_password_set": bool(SMTP_PASSWORD), "brevo_key_set": bool(BREVO_API_KEY)}
+        return {"ok": False, "error": str(e), "provider_used": None, **config}
 
 
 # ── Password helpers ──────────────────────────────────────────────────────────
