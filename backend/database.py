@@ -298,6 +298,20 @@ class ActiveSession(Base):
     is_active     = Column(Integer, default=1)                # 1=active  0=revoked
 
 
+class JsonBlob(Base):
+    """Generic key -> whole-JSON-document store, used by webportal/backend's
+    persistence.py for the handful of large JSON files (historical_index,
+    portfolios, rebalance_history, buy_price_data, competitor_data) that used
+    to live as plain files on the container's non-persistent disk -- wiped
+    back to the Docker image's stale baseline on every restart/redeploy,
+    exactly like allowed_emails.whatsapp_phone was before that table moved
+    here. One row per file; `data` holds the full JSON document as text."""
+    __tablename__ = "json_blobs"
+    key        = Column(String, primary_key=True)
+    data       = Column(Text, nullable=False)
+    updated_at = Column(String, nullable=True)
+
+
 Base.metadata.create_all(bind=engine)
 
 

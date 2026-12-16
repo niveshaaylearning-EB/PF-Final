@@ -10,9 +10,32 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from persistence import (
     _load_historical_index, _save_historical_index, _require_admin,
     _load_portfolios, _load_buy_price_data, BASKET_DISPLAY_NAMES,
+    _load_rebalance_history, _load_competitor_data,
 )
 
 router = APIRouter()
+
+# One-off migration helper: raw dump of each big JSON file, for pulling a live
+# copy straight off production before the Postgres-backed persistence cutover
+# (see json_blobs in backend/database.py) -- local copies of these drift stale
+# between manual syncs, so reconstructing them from summarized/derived API
+# responses risks corrupting the ledger instead of mirroring it exactly.
+_RAW_DUMP_LOADERS = {
+    "historical_index":  _load_historical_index,
+    "portfolios":        _load_portfolios,
+    "buy_price_data":    _load_buy_price_data,
+    "rebalance_history": _load_rebalance_history,
+    "competitor_data":   _load_competitor_data,
+}
+
+
+@router.get("/api/admin/raw-dump/{name}")
+async def raw_dump(name: str, request: Request):
+    _require_admin(request)
+    loader = _RAW_DUMP_LOADERS.get(name)
+    if loader is None:
+        raise HTTPException(status_code=404, detail=f"Unknown dump name. Choose one of: {list(_RAW_DUMP_LOADERS)}")
+    return loader()
 
 # Shared secret for the smallcase bookmarklet ingest endpoint below -- NOT a
 # replacement for the normal admin JWT, which the bookmarklet has no way to
