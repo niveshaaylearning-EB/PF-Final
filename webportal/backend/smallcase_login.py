@@ -427,15 +427,27 @@ async def _fetch_daily_values_locked() -> dict:
     for basket, cfg in BASKET_SMALLCASE_MAP.items():
         scid = cfg["scid"]
         bench_id = cfg["benchmark_id"]
-        url = (f"https://api.smallcase.com/sam/graph/performance?currency=INR&duration=1m"
-               f"&scids[]={scid}&stockBenchmarkIds[]={bench_id}")
-        resp = await page.request.get(url)
-        if resp.status != 200:
-            results[basket] = {"ok": False, "error": f"HTTP {resp.status}"}
+        # smallcase's "1m" series lags its "1y" one by a day or more (confirmed
+        # 2026-12-16: 1m ended 10 Dec while 1y already had 11 Dec), so merge
+        # both -- 1m gives every trading day, 1y contributes the newest close.
+        port_by_date, bench_by_date, err = {}, {}, None
+        for dur in ("1y", "1m"):
+            url = (f"https://api.smallcase.com/sam/graph/performance?currency=INR&duration={dur}"
+                   f"&scids[]={scid}&stockBenchmarkIds[]={bench_id}")
+            resp = await page.request.get(url)
+            if resp.status != 200:
+                err = f"HTTP {resp.status}"
+                continue
+            body = await resp.json()
+            for p in (body.get("data", {}).get(scid) or {}).get("points", []):
+                port_by_date[p["date"][:10]] = p
+            for p in (body.get("data", {}).get(bench_id) or {}).get("points", []):
+                bench_by_date[p["date"][:10]] = p
+        if not port_by_date:
+            results[basket] = {"ok": False, "error": err or "No points returned"}
             continue
-        body = await resp.json()
-        port_pts = (body.get("data", {}).get(scid) or {}).get("points", [])
-        bench_pts = (body.get("data", {}).get(bench_id) or {}).get("points", [])
+        port_pts = [port_by_date[k] for k in sorted(port_by_date)]
+        bench_pts = [bench_by_date[k] for k in sorted(bench_by_date)]
         results[basket] = _merge_basket_points(hi, basket, port_pts, bench_pts)
 
     if any(r.get("added_dates") for r in results.values()):
