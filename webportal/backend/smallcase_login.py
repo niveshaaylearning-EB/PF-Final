@@ -413,6 +413,15 @@ async def _fetch_daily_values_locked() -> dict:
         port_pts = (body.get("data", {}).get(scid) or {}).get("points", [])
         bench_pts = (body.get("data", {}).get(bench_id) or {}).get("points", [])
         results[basket] = _merge_basket_points(hi, basket, port_pts, bench_pts)
+        results[basket]["_debug"] = {
+            "scid": scid,
+            "bench_id": bench_id,
+            "data_keys": list((body.get("data") or {}).keys()),
+            "port_pts_count": len(port_pts),
+            "bench_pts_count": len(bench_pts),
+            "port_last_date": port_pts[-1]["date"] if port_pts else None,
+            "bench_last_date": bench_pts[-1]["date"] if bench_pts else None,
+        }
 
     if any(r.get("added_dates") for r in results.values()):
         _save_historical_index(hi)
