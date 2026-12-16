@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine, Column, Integer, String, Float, Text, text, event
+from sqlalchemy import create_engine, Column, Integer, String, Float, Text, LargeBinary, text, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 SQLALCHEMY_DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./portfolio.db")
@@ -309,6 +309,16 @@ class JsonBlob(Base):
     __tablename__ = "json_blobs"
     key        = Column(String, primary_key=True)
     data       = Column(Text, nullable=False)
+    updated_at = Column(String, nullable=True)
+
+
+class StoredFile(Base):
+    """Uploaded binary files (e.g. Result Update documents/images) that the
+    app still works with as files on disk -- kept here too so a redeploy can
+    restore them (see common/pg_store.restore_dir). Key is "<folder>/<name>"."""
+    __tablename__ = "stored_files"
+    key        = Column(String, primary_key=True)
+    content    = Column(LargeBinary, nullable=False)
     updated_at = Column(String, nullable=True)
 
 

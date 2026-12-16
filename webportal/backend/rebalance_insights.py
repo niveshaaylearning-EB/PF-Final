@@ -49,7 +49,8 @@ _OPENAI_MODEL = "gpt-4o-mini"
 
 def _anthropic_usage_load() -> dict:
     try:
-        return json.loads(_ANTHROPIC_USAGE_FILE.read_text(encoding="utf-8"))
+        from common import pg_store as _pg
+        return _pg.load_json("anthropic_usage", _ANTHROPIC_USAGE_FILE, {})
     except Exception:
         return {}
 
@@ -67,7 +68,8 @@ def _anthropic_record_cost(usage) -> None:
     current = _anthropic_usage_load()
     prior = current.get("cost_usd", 0) if current.get("month") == month else 0
     try:
-        _ANTHROPIC_USAGE_FILE.write_text(json.dumps({"month": month, "cost_usd": prior + cost}), encoding="utf-8")
+        from common import pg_store as _pg
+        _pg.save_json("anthropic_usage", _ANTHROPIC_USAGE_FILE, {"month": month, "cost_usd": prior + cost})
     except Exception:
         pass
 

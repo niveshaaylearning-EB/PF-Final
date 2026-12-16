@@ -1,28 +1,17 @@
 """Manual rollback points: full portfolios/buy-price/rebalance-history
 snapshots the user can create and restore on demand (last 5 kept)."""
-import json
 import time
 
 from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Request
 
+import persistence as _p
 from buy_price_gains import _refresh_gains_file
 from persistence import (
-    _PORTFOLIOS_FILE, _BUY_PRICE_FILE, _RH_FILE, _ROLLBACK_FILE, _MAX_ROLLBACK_PTS,
-    _require_admin,
+    _MAX_ROLLBACK_PTS, _require_admin, _load_rollback_points, _save_rollback_points,
+    _load_portfolios, _load_buy_price_data, _load_rebalance_history,
 )
 
 router = APIRouter()
-
-def _load_rollback_points() -> list:
-    try:
-        if _ROLLBACK_FILE.exists():
-            return json.loads(_ROLLBACK_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    return []
-
-def _save_rollback_points(points: list) -> None:
-    _ROLLBACK_FILE.write_text(json.dumps(points, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 @router.get("/api/rollback-points")
@@ -40,9 +29,9 @@ async def create_rollback_point(request: Request, body: dict = Body(...)):
         "id":               point_id,
         "label":            label,
         "createdAt":        time.strftime("%d %b %Y %H:%M"),
-        "portfolios":       json.loads(_PORTFOLIOS_FILE.read_text(encoding="utf-8")),
-        "buyPriceData":     json.loads(_BUY_PRICE_FILE.read_text(encoding="utf-8")),
-        "rebalanceHistory": json.loads(_RH_FILE.read_text(encoding="utf-8")),
+        "portfolios":       _load_portfolios(),
+        "buyPriceData":     _load_buy_price_data(),
+        "rebalanceHistory": _load_rebalance_history(),
     }
     points = _load_rollback_points()
     points.append(point)
@@ -57,15 +46,13 @@ async def restore_rollback_point(point_id: str, background_tasks: BackgroundTask
     point = next((p for p in points if p["id"] == point_id), None)
     if not point:
         raise HTTPException(404, "Rollback point not found.")
-    _PORTFOLIOS_FILE.write_text(
-        json.dumps(point["portfolios"], indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    _BUY_PRICE_FILE.write_text(
-        json.dumps(point["buyPriceData"], indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    _RH_FILE.write_text(
-        json.dumps(point["rebalanceHistory"], indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    # Written as-is (not via _save_portfolios, which would re-run the
+    # LIQUIDCASE top-up) so the restore is an exact copy of the snapshot.
+    _p._save_and_push(_p._PORTFOLIOS_FILE, point["portfolios"], db_key="portfolios")
+    _p._save_and_push(_p._BUY_PRICE_FILE, point["buyPriceData"], db_key="buy_price_data")
+    _p._save_and_push(_p._RH_FILE, point["rebalanceHistory"], db_key="rebalance_history")
+    _p._buy_price_mem = None
+    _p._rh_mem = None
     background_tasks.add_task(_refresh_gains_file)
     return {"ok": True, "label": point["label"], "createdAt": point["createdAt"]}
 

@@ -502,17 +502,16 @@ def _calendar_links(title: str, date_str: str, description: str) -> tuple[str, s
 
 def _load_notified() -> dict:
     try:
-        if os.path.exists(_NOTIFIED_FILE):
-            with open(_NOTIFIED_FILE, 'r', encoding='utf-8') as f:
-                return json.load(f)
+        from common import pg_store as _pg
+        return _pg.load_json("results_calendar_notified", _NOTIFIED_FILE, {})
     except Exception as e:
         print(f"[Results Calendar] Could not load notified-state: {e}")
     return {}
 
 def _save_notified(data: dict) -> None:
     try:
-        with open(_NOTIFIED_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f)
+        from common import pg_store as _pg
+        _pg.save_json("results_calendar_notified", _NOTIFIED_FILE, data)
     except Exception as e:
         print(f"[Results Calendar] Could not save notified-state: {e}")
 

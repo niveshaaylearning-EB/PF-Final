@@ -100,10 +100,9 @@ def get_rebalance_alerts(request: Request, db: Session = Depends(get_db)):
     if not current_user:
         return []
     try:
-        with open(_WEBPORTAL_PORTFOLIOS, encoding='utf-8') as f:
-            portfolios = json.load(f)
-        with open(_WEBPORTAL_REBAL_HIST, encoding='utf-8') as f:
-            rh = json.load(f)
+        from common import pg_store as _pg
+        portfolios = _pg.load_json("portfolios", _WEBPORTAL_PORTFOLIOS, {})
+        rh = _pg.load_json("rebalance_history", _WEBPORTAL_REBAL_HIST, {})
     except Exception:
         return []
 

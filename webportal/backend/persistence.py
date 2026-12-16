@@ -17,30 +17,17 @@ from common.json_store import save_json as _common_save_json
 
 # backend/ is already on sys.path by the time this module is imported (see
 # main.py's sys.path.insert, which runs before its `from persistence import`).
-# Reusing backend/database.py's engine/JsonBlob -- rather than opening a
-# second connection pool here -- means this really is the SAME Postgres
-# connection the main app's own tables use, not a parallel one.
-import database as _database
+from common import pg_store as _pg
 
-_PG_ACTIVE = _database.SQLALCHEMY_DATABASE_URL.startswith("postgres")
+_PG_ACTIVE = _pg.pg_active()
 
 
 def _db_load_json(key: str, default=None):
-    with _database.SessionLocal() as s:
-        row = s.query(_database.JsonBlob).filter_by(key=key).first()
-        return json.loads(row.data) if row is not None else default
+    return _pg.load_json(key, None, default)
 
 
 def _db_save_json(key: str, data) -> None:
-    content = json.dumps(data, ensure_ascii=False)
-    now = datetime.now(timezone.utc).isoformat()
-    with _database.SessionLocal() as s:
-        row = s.query(_database.JsonBlob).filter_by(key=key).first()
-        if row is None:
-            s.add(_database.JsonBlob(key=key, data=content, updated_at=now))
-        else:
-            row.data, row.updated_at = content, now
-        s.commit()
+    _pg.save_json(key, None, data)
 
 BASKET_DISPLAY_NAMES = {
     "Green_Energy":        "Green Energy",
@@ -112,15 +99,10 @@ def _load_pending_rebalance_reports() -> dict:
     admin review (preview data only, nothing applied). Not pushed to GitHub;
     purely a local notify-only scratch file, cleared once confirmed or
     dismissed."""
-    if _PENDING_REBALANCE_FILE.exists():
-        try:
-            return json.loads(_PENDING_REBALANCE_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
-    return {}
+    return _pg.load_json("pending_rebalance_reports", _PENDING_REBALANCE_FILE, {})
 
 def _save_pending_rebalance_reports(data: dict) -> None:
-    _PENDING_REBALANCE_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    _pg.save_json("pending_rebalance_reports", _PENDING_REBALANCE_FILE, data)
 
 def _load_competitor_data() -> dict:
     """Keyed by our internal competitor key (competitor_login.py's
@@ -143,15 +125,14 @@ def _save_competitor_data(data: dict) -> None:
     _COMPETITOR_DATA_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 def _log_activity(action: str, user: str, details: dict):
-    from datetime import datetime, timezone
     try:
-        log = json.loads(_ACTIVITY_LOG_FILE.read_text()) if _ACTIVITY_LOG_FILE.exists() else []
+        log = _load_activity_log()
         log.insert(0, {
             "action": action, "user": user,
             "ts": datetime.now(timezone.utc).strftime("%d %b %Y %H:%M UTC"),
             "details": details,
         })
-        _ACTIVITY_LOG_FILE.write_text(json.dumps(log[:500], indent=2))
+        _pg.save_json("activity_log", _ACTIVITY_LOG_FILE, log[:500])
     except Exception as e:
         print(f"[activity-log] {e}")
 
@@ -351,18 +332,23 @@ def _save_historical_index(hi: dict) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _load_undo_snapshots() -> dict:
-    try:
-        if _UNDO_FILE.exists():
-            with open(_UNDO_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-    except Exception:
-        pass
-    return {}
+    return _pg.load_json("undo_snapshots", _UNDO_FILE, {})
 
 
 def _save_undo_snapshots(data: dict) -> None:
-    with open(_UNDO_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    _pg.save_json("undo_snapshots", _UNDO_FILE, data)
+
+
+def _load_rollback_points() -> list:
+    return _pg.load_json("rollback_points", _ROLLBACK_FILE, [])
+
+
+def _save_rollback_points(points: list) -> None:
+    _pg.save_json("rollback_points", _ROLLBACK_FILE, points)
+
+
+def _load_activity_log() -> list:
+    return _pg.load_json("activity_log", _ACTIVITY_LOG_FILE, [])
 
 
 def _auto_save_rollback() -> None:
@@ -373,11 +359,11 @@ def _auto_save_rollback() -> None:
             "id":               "latest",
             "label":            time.strftime("%d %b %Y %H:%M"),
             "createdAt":        time.strftime("%d %b %Y %H:%M"),
-            "portfolios":       json.loads(_PORTFOLIOS_FILE.read_text(encoding="utf-8")),
-            "buyPriceData":     json.loads(_BUY_PRICE_FILE.read_text(encoding="utf-8")),
-            "rebalanceHistory": json.loads(_RH_FILE.read_text(encoding="utf-8")),
+            "portfolios":       _load_portfolios(),
+            "buyPriceData":     _load_buy_price_data(),
+            "rebalanceHistory": _load_rebalance_history(),
         }
-        _ROLLBACK_FILE.write_text(json.dumps([point], ensure_ascii=False), encoding="utf-8")
+        _save_rollback_points([point])
     except Exception:
         pass
 

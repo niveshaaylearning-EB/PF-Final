@@ -315,9 +315,16 @@ async def _startup_prewarm():
     Also ensures admin email is always in the allowed_emails table."""
     # Fetch latest files from GitHub before restoring (ensures passwords survive deploys
     # even when local Docker image has a stale copy of the JSON files)
+    # With Postgres as the store, the DB IS the source of truth and survives
+    # redeploys on its own -- re-importing the image's stale JSON copies would
+    # resurrect deleted users/holdings and overwrite live passwords/TOTP.
+    from common import pg_store as _pg_startup
+    _pg_mode = _pg_startup.pg_active()
     _gh_token = os.environ.get("GITHUB_TOKEN", "")
     _gh_repo  = os.environ.get("GITHUB_REPO", "")
-    if _gh_token and _gh_repo:
+    if _pg_mode:
+        pass
+    elif _gh_token and _gh_repo:
         import urllib.request as _ur_startup
         import base64 as _b64_startup
         for _fname in ("allowed_emails_data.json", "login_history.json", "audit_log.json", "stock_events.json",
@@ -340,110 +347,111 @@ async def _startup_prewarm():
     # Restore persisted allowed_emails + access_requests from JSON (survives deploys)
     try:
         db_s = database.SessionLocal()
-        # Restore allowed emails
-        for rec in _load_json_file(_ALLOWED_EMAIL_FILE, []):
-            if rec.get("email"):
-                existing = db_s.query(database.AllowedEmail).filter_by(email=rec["email"]).first()
-                if not existing:
-                    db_s.add(database.AllowedEmail(
-                        email=rec["email"],
-                        added_by=rec.get("added_by","restored"),
-                        added_at=rec.get("added_at",""),
-                        totp_secret=rec.get("totp_secret"),
-                        totp_enabled=rec.get("totp_enabled", 0),
-                        backup_codes=rec.get("backup_codes"),
-                        first_name=rec.get("first_name"),
-                        last_name=rec.get("last_name"),
-                        password_hash=rec.get("password_hash"),
-                        is_approved=rec.get("is_approved", 1),
-                        is_admin=rec.get("is_admin", 0),
-                        whatsapp_phone=rec.get("whatsapp_phone"),
-                    ))
-                else:
-                    if "totp_secret" in rec:
-                        existing.totp_secret = rec["totp_secret"]
-                    if "totp_enabled" in rec:
-                        existing.totp_enabled = rec["totp_enabled"]
-                    if "backup_codes" in rec:
-                        existing.backup_codes = rec["backup_codes"]
-                    if "first_name" in rec:
-                        existing.first_name = rec["first_name"]
-                    if "last_name" in rec:
-                        existing.last_name = rec["last_name"]
-                    if "password_hash" in rec:
-                        existing.password_hash = rec["password_hash"]
-                    if "is_approved" in rec:
-                        existing.is_approved = rec["is_approved"]
-                    # Fill-in-only, never clobber, for these two -- confirmed
-                    # live 2026-11-18 that the earlier unconditional-overwrite
-                    # version of this code (added 2026-10-22 to fix a
-                    # "whatsapp number wiped on redeploy" report) was ITSELF
-                    # the cause of every later recurrence of that exact same
-                    # report: allowed_emails_data.json is never kept in sync
-                    # with the live DB on production (GITHUB_TOKEN isn't set
-                    # there, so _push_allowed_emails only writes the local
-                    # file, which the image rebuild on every redeploy resets
-                    # back to its last git-committed state -- a state that
-                    # has literally never had a phone number in it, in any
-                    # commit). So `"whatsapp_phone" in rec` was true on every
-                    # redeploy with rec["whatsapp_phone"] == None, and this
-                    # loop dutifully overwrote the real, live DB value (which
-                    # DOES survive redeploys via the /data disk -- only this
-                    # restore step was destroying it) with that null, every
-                    # single time. Only ever filling in a value this file
-                    # actually HAS, never erasing one the DB already has,
-                    # keeps this restore path doing its real job (recovering
-                    # from genuine data loss) without being a recurring cause
-                    # of the exact thing it was meant to prevent. Same latent
-                    # risk existed for is_admin grants -- fixed the same way.
-                    if rec.get("is_admin"):
-                        existing.is_admin = rec["is_admin"]
-                    if rec.get("whatsapp_phone"):
-                        existing.whatsapp_phone = rec["whatsapp_phone"]
-        # Restore access requests
-        _sync_access_requests_to_db(db_s)
-        # Restore login history
-        for rec in _load_json_file(_LOGIN_HISTORY_FILE, []):
-            if rec.get("logged_at") and not db_s.query(database.LoginHistory).filter_by(
-                    email=rec.get("email"), logged_at=rec.get("logged_at")).first():
-                db_s.add(database.LoginHistory(email=rec.get("email",""),
-                    logged_at=rec.get("logged_at",""), ip_address=rec.get("ip_address"),
-                    location=rec.get("location","")))
-        # Restore audit log
-        for rec in _load_json_file(_AUDIT_LOG_FILE, []):
-            if rec.get("created_at") and not db_s.query(database.AuditLog).filter_by(
-                    user_email=rec.get("user_email"), created_at=rec.get("created_at")).first():
-                db_s.add(database.AuditLog(user_email=rec.get("user_email",""),
-                    event_type=rec.get("event_type",""), details=rec.get("details"),
-                    created_at=rec.get("created_at",""), ip_address=rec.get("ip_address"),
-                    location=rec.get("location","")))
-        # Restore stock events
-        for rec in _load_json_file(_STOCK_EVENTS_FILE, []):
-            if rec.get("event_date") and not db_s.query(StockEvent).filter_by(
-                    basket_id=rec.get("basket_id"), stock_code=rec.get("stock_code"),
-                    event_date=rec.get("event_date"), event_type=rec.get("event_type")).first():
-                db_s.add(StockEvent(
-                    basket_id=rec.get("basket_id",""), stock_code=rec.get("stock_code",""),
-                    event_type=rec.get("event_type",""), description=rec.get("description"),
-                    old_value=rec.get("old_value"), new_value=rec.get("new_value"),
-                    event_date=rec.get("event_date",""), user_email=rec.get("user_email")))
-        # Restore per-user simulator (virtual portfolio) holdings + SIPs -- this
-        # DB doesn't persist across deploys any more than the tables above do,
-        # so without this restore step each user's virtual portfolio would
-        # silently vanish on every redeploy even though nothing about their
-        # own login/session changed.
-        for rec in _load_json_file(_SIMULATION_MODS_FILE, []):
-            if rec.get("user_email") and rec.get("stock_code") and not db_s.query(database.SimulationMod).filter_by(
-                    user_email=rec.get("user_email"), stock_code=rec.get("stock_code")).first():
-                db_s.add(database.SimulationMod(
-                    user_email=rec.get("user_email"), stock_code=rec.get("stock_code"),
-                    allocation=rec.get("allocation"), buy_price=rec.get("buy_price"),
-                    buy_date=rec.get("buy_date"), cmp=rec.get("cmp")))
-        for rec in _load_json_file(_SIMULATION_SIPS_FILE, []):
-            if rec.get("user_email") and rec.get("sip_date") and not db_s.query(database.SimulationSip).filter_by(
-                    user_email=rec.get("user_email"), sip_date=rec.get("sip_date"), amount=rec.get("amount")).first():
-                db_s.add(database.SimulationSip(
-                    user_email=rec.get("user_email"), sip_date=rec.get("sip_date"), amount=rec.get("amount")))
+        if not _pg_mode:
+            # Restore allowed emails
+            for rec in _load_json_file(_ALLOWED_EMAIL_FILE, []):
+                if rec.get("email"):
+                    existing = db_s.query(database.AllowedEmail).filter_by(email=rec["email"]).first()
+                    if not existing:
+                        db_s.add(database.AllowedEmail(
+                            email=rec["email"],
+                            added_by=rec.get("added_by","restored"),
+                            added_at=rec.get("added_at",""),
+                            totp_secret=rec.get("totp_secret"),
+                            totp_enabled=rec.get("totp_enabled", 0),
+                            backup_codes=rec.get("backup_codes"),
+                            first_name=rec.get("first_name"),
+                            last_name=rec.get("last_name"),
+                            password_hash=rec.get("password_hash"),
+                            is_approved=rec.get("is_approved", 1),
+                            is_admin=rec.get("is_admin", 0),
+                            whatsapp_phone=rec.get("whatsapp_phone"),
+                        ))
+                    else:
+                        if "totp_secret" in rec:
+                            existing.totp_secret = rec["totp_secret"]
+                        if "totp_enabled" in rec:
+                            existing.totp_enabled = rec["totp_enabled"]
+                        if "backup_codes" in rec:
+                            existing.backup_codes = rec["backup_codes"]
+                        if "first_name" in rec:
+                            existing.first_name = rec["first_name"]
+                        if "last_name" in rec:
+                            existing.last_name = rec["last_name"]
+                        if "password_hash" in rec:
+                            existing.password_hash = rec["password_hash"]
+                        if "is_approved" in rec:
+                            existing.is_approved = rec["is_approved"]
+                        # Fill-in-only, never clobber, for these two -- confirmed
+                        # live 2026-11-18 that the earlier unconditional-overwrite
+                        # version of this code (added 2026-10-22 to fix a
+                        # "whatsapp number wiped on redeploy" report) was ITSELF
+                        # the cause of every later recurrence of that exact same
+                        # report: allowed_emails_data.json is never kept in sync
+                        # with the live DB on production (GITHUB_TOKEN isn't set
+                        # there, so _push_allowed_emails only writes the local
+                        # file, which the image rebuild on every redeploy resets
+                        # back to its last git-committed state -- a state that
+                        # has literally never had a phone number in it, in any
+                        # commit). So `"whatsapp_phone" in rec` was true on every
+                        # redeploy with rec["whatsapp_phone"] == None, and this
+                        # loop dutifully overwrote the real, live DB value (which
+                        # DOES survive redeploys via the /data disk -- only this
+                        # restore step was destroying it) with that null, every
+                        # single time. Only ever filling in a value this file
+                        # actually HAS, never erasing one the DB already has,
+                        # keeps this restore path doing its real job (recovering
+                        # from genuine data loss) without being a recurring cause
+                        # of the exact thing it was meant to prevent. Same latent
+                        # risk existed for is_admin grants -- fixed the same way.
+                        if rec.get("is_admin"):
+                            existing.is_admin = rec["is_admin"]
+                        if rec.get("whatsapp_phone"):
+                            existing.whatsapp_phone = rec["whatsapp_phone"]
+            # Restore access requests
+            _sync_access_requests_to_db(db_s)
+            # Restore login history
+            for rec in _load_json_file(_LOGIN_HISTORY_FILE, []):
+                if rec.get("logged_at") and not db_s.query(database.LoginHistory).filter_by(
+                        email=rec.get("email"), logged_at=rec.get("logged_at")).first():
+                    db_s.add(database.LoginHistory(email=rec.get("email",""),
+                        logged_at=rec.get("logged_at",""), ip_address=rec.get("ip_address"),
+                        location=rec.get("location","")))
+            # Restore audit log
+            for rec in _load_json_file(_AUDIT_LOG_FILE, []):
+                if rec.get("created_at") and not db_s.query(database.AuditLog).filter_by(
+                        user_email=rec.get("user_email"), created_at=rec.get("created_at")).first():
+                    db_s.add(database.AuditLog(user_email=rec.get("user_email",""),
+                        event_type=rec.get("event_type",""), details=rec.get("details"),
+                        created_at=rec.get("created_at",""), ip_address=rec.get("ip_address"),
+                        location=rec.get("location","")))
+            # Restore stock events
+            for rec in _load_json_file(_STOCK_EVENTS_FILE, []):
+                if rec.get("event_date") and not db_s.query(StockEvent).filter_by(
+                        basket_id=rec.get("basket_id"), stock_code=rec.get("stock_code"),
+                        event_date=rec.get("event_date"), event_type=rec.get("event_type")).first():
+                    db_s.add(StockEvent(
+                        basket_id=rec.get("basket_id",""), stock_code=rec.get("stock_code",""),
+                        event_type=rec.get("event_type",""), description=rec.get("description"),
+                        old_value=rec.get("old_value"), new_value=rec.get("new_value"),
+                        event_date=rec.get("event_date",""), user_email=rec.get("user_email")))
+            # Restore per-user simulator (virtual portfolio) holdings + SIPs -- this
+            # DB doesn't persist across deploys any more than the tables above do,
+            # so without this restore step each user's virtual portfolio would
+            # silently vanish on every redeploy even though nothing about their
+            # own login/session changed.
+            for rec in _load_json_file(_SIMULATION_MODS_FILE, []):
+                if rec.get("user_email") and rec.get("stock_code") and not db_s.query(database.SimulationMod).filter_by(
+                        user_email=rec.get("user_email"), stock_code=rec.get("stock_code")).first():
+                    db_s.add(database.SimulationMod(
+                        user_email=rec.get("user_email"), stock_code=rec.get("stock_code"),
+                        allocation=rec.get("allocation"), buy_price=rec.get("buy_price"),
+                        buy_date=rec.get("buy_date"), cmp=rec.get("cmp")))
+            for rec in _load_json_file(_SIMULATION_SIPS_FILE, []):
+                if rec.get("user_email") and rec.get("sip_date") and not db_s.query(database.SimulationSip).filter_by(
+                        user_email=rec.get("user_email"), sip_date=rec.get("sip_date"), amount=rec.get("amount")).first():
+                    db_s.add(database.SimulationSip(
+                        user_email=rec.get("user_email"), sip_date=rec.get("sip_date"), amount=rec.get("amount")))
         # Always ensure admins exist and are approved
         for adm in ADMIN_EMAILS:
             adm_row = db_s.query(database.AllowedEmail).filter_by(email=adm).first()
@@ -1011,12 +1019,21 @@ def set_email_admin(email_addr: str, body: dict, request: Request, db: Session =
 # replaces the old DOUBLETICK_RESEARCH_RECIPIENTS env var (kept as a
 # fallback only, for the one test number already configured there).
 
+from common import pg_store as _pg_store
+
+
+def _save_recipients(recipients: list) -> None:
+    if _pg_store.pg_active():
+        _pg_store.save_json("whatsapp_recipients", _WHATSAPP_RECIPIENTS_FILE, recipients)
+    else:
+        _save_json_push(_WHATSAPP_RECIPIENTS_FILE, recipients, sync=True)
+
 @app.get("/api/admin/whatsapp-recipients")
 def list_whatsapp_recipients(request: Request):
     user = getattr(request.state, "user", None)
     if not is_admin_email(user):
         raise HTTPException(status_code=403, detail="Admin only")
-    return _load_json_file(_WHATSAPP_RECIPIENTS_FILE, [])
+    return _pg_store.load_json("whatsapp_recipients", _WHATSAPP_RECIPIENTS_FILE, [])
 
 @app.post("/api/admin/whatsapp-recipients")
 def add_whatsapp_recipient(body: dict, request: Request):
@@ -1030,11 +1047,11 @@ def add_whatsapp_recipient(body: dict, request: Request):
         raise HTTPException(status_code=400, detail="Name and phone number are required")
     if not phone.startswith("+"):
         raise HTTPException(status_code=400, detail="Phone number must include country code, e.g. +919999999999")
-    recipients = _load_json_file(_WHATSAPP_RECIPIENTS_FILE, [])
+    recipients = _pg_store.load_json("whatsapp_recipients", _WHATSAPP_RECIPIENTS_FILE, [])
     if any(r.get("phone") == phone for r in recipients):
         raise HTTPException(status_code=409, detail="This phone number is already in the list")
     recipients.append({"name": name, "phone": phone, "email": email})
-    _save_json_push(_WHATSAPP_RECIPIENTS_FILE, recipients, sync=True)
+    _save_recipients(recipients)
     from auth import _log_audit as _la
     _la(user, "whatsapp_recipient_added", f"Added WhatsApp recipient: {name} ({phone})")
     return {"status": "added", "recipients": recipients}
@@ -1044,11 +1061,11 @@ def remove_whatsapp_recipient(phone: str, request: Request):
     user = getattr(request.state, "user", None)
     if not is_admin_email(user):
         raise HTTPException(status_code=403, detail="Admin only")
-    recipients = _load_json_file(_WHATSAPP_RECIPIENTS_FILE, [])
+    recipients = _pg_store.load_json("whatsapp_recipients", _WHATSAPP_RECIPIENTS_FILE, [])
     new_list = [r for r in recipients if r.get("phone") != phone]
     if len(new_list) == len(recipients):
         raise HTTPException(status_code=404, detail="Recipient not found")
-    _save_json_push(_WHATSAPP_RECIPIENTS_FILE, new_list, sync=True)
+    _save_recipients(new_list)
     from auth import _log_audit as _la
     _la(user, "whatsapp_recipient_removed", f"Removed WhatsApp recipient: {phone}")
     return {"status": "removed", "recipients": new_list}

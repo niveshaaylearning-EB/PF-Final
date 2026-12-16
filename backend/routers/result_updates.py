@@ -53,6 +53,7 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from auth import is_admin_email
+from common import pg_store as _pg
 from routers.actual_portfolio_bridge import _fetch_all_webportal_baskets
 
 router = APIRouter()
@@ -63,6 +64,26 @@ _RAW_DOC_DIR = _DATA_DIR / "result_update_raw_docs"
 _RAW_DOC_DIR.mkdir(exist_ok=True)
 _IMAGE_DIR = _DATA_DIR / "result_update_images"
 _IMAGE_DIR.mkdir(exist_ok=True)
+
+# Uploaded docs/images are mirrored into Postgres (stored_files) because the
+# container disk resets on every redeploy; restore anything missing on boot.
+_RAW_PREFIX, _IMG_PREFIX = "result_update_raw_docs", "result_update_images"
+try:
+    _pg.restore_dir(_RAW_PREFIX, _RAW_DOC_DIR)
+    _pg.restore_dir(_IMG_PREFIX, _IMAGE_DIR)
+except Exception as _e:
+    print(f"[result_updates] restore of uploaded files failed: {_e}")
+
+
+def _rm_upload(prefix: str, directory: Path, name: str) -> None:
+    try:
+        (directory / name).unlink(missing_ok=True)
+    except Exception:
+        pass
+    try:
+        _pg.delete_file(f"{prefix}/{name}")
+    except Exception as e:
+        print(f"[result_updates] stored_files delete failed for {name}: {e}")
 
 
 def _image_ext(data: bytes) -> str:
@@ -109,16 +130,15 @@ def _require_admin(request: Request) -> str:
 
 
 def _load() -> dict:
-    if _DATA_FILE.exists():
-        try:
-            return json.loads(_DATA_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
-    return {}
+    try:
+        return _pg.load_json("result_updates", _DATA_FILE, {})
+    except Exception as e:
+        print(f"[result_updates] load failed: {e}")
+        return {}
 
 
 def _save(data: dict) -> None:
-    _DATA_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    _pg.save_json("result_updates", _DATA_FILE, data)
 
 
 def _current_holdings() -> dict:
@@ -344,15 +364,9 @@ def delete_result_update(nse_code: str, request: Request):
         raise HTTPException(status_code=404, detail="Not found")
     row = data[nse_code]
     if row.get("resultUpdateDocument"):
-        try:
-            (_RAW_DOC_DIR / row["resultUpdateDocument"]).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_RAW_PREFIX, _RAW_DOC_DIR, row["resultUpdateDocument"])
     for img in row.get("financialImages") or []:
-        try:
-            (_IMAGE_DIR / img).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_IMG_PREFIX, _IMAGE_DIR, img)
     del data[nse_code]
     _save(data)
     return {"status": "removed"}
@@ -384,18 +398,13 @@ async def upload_and_parse_document(nse_code: str, request: Request, file: Uploa
 
     old = data[nse_code].get("resultUpdateDocument")
     if old and old != filename:
-        try:
-            (_RAW_DOC_DIR / old).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_RAW_PREFIX, _RAW_DOC_DIR, old)
     for img in data[nse_code].get("financialImages") or []:
-        try:
-            (_IMAGE_DIR / img).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_IMG_PREFIX, _IMAGE_DIR, img)
 
     with open(dest, "wb") as f:
         shutil.copyfileobj(file.file, f)
+    _pg.store_file(f"{_RAW_PREFIX}/{filename}", dest)
 
     import result_update_doc_parser as parser
     parse_target = dest
@@ -419,6 +428,7 @@ async def upload_and_parse_document(nse_code: str, request: Request, file: Uploa
     for idx, img_bytes in enumerate(parsed.get("images") or []):
         img_name = f"{nse_code}_{idx}{_image_ext(img_bytes)}"
         (_IMAGE_DIR / img_name).write_bytes(img_bytes)
+        _pg.store_file(f"{_IMG_PREFIX}/{img_name}", _IMAGE_DIR / img_name)
         image_names.append(img_name)
 
     data[nse_code]["resultUpdateDocument"] = filename
@@ -459,15 +469,9 @@ def clear_document(nse_code: str, request: Request):
     if not row:
         raise HTTPException(status_code=404, detail="Not found")
     if row.get("resultUpdateDocument"):
-        try:
-            (_RAW_DOC_DIR / row["resultUpdateDocument"]).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_RAW_PREFIX, _RAW_DOC_DIR, row["resultUpdateDocument"])
     for img in row.get("financialImages") or []:
-        try:
-            (_IMAGE_DIR / img).unlink(missing_ok=True)
-        except Exception:
-            pass
+        _rm_upload(_IMG_PREFIX, _IMAGE_DIR, img)
     row["resultUpdateDocument"] = None
     row["financialImages"] = []
     row["financialTable"] = None

@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from config import YF_HEADERS, YF_SYMBOL_MAP
+from common import pg_store as _pg
 from persistence import _get_request_email, _log_activity, _save_and_push, BASKET_DISPLAY_NAMES
 
 router = APIRouter()
@@ -50,18 +51,14 @@ def _load_watchlist() -> list:
     global _watchlist_mem
     if _watchlist_mem is not None:
         return _watchlist_mem
-    if _WATCHLIST_FILE.exists():
-        with open(_WATCHLIST_FILE, "r", encoding="utf-8") as f:
-            _watchlist_mem = json.load(f)
-            return _watchlist_mem
-    _watchlist_mem = []
+    _watchlist_mem = _pg.load_json("watchlist", _WATCHLIST_FILE, [])
     return _watchlist_mem
 
 
 def _save_watchlist(data: list) -> None:
     global _watchlist_mem
     _watchlist_mem = data
-    _save_and_push(_WATCHLIST_FILE, data)
+    _save_and_push(_WATCHLIST_FILE, data, db_key="watchlist")
 
 
 # ── Yahoo "crumb" session ────────────────────────────────────────────────────

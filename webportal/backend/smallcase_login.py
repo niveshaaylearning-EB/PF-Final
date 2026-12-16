@@ -133,8 +133,29 @@ async def _ensure_page():
     _browser_context = await _pw.chromium.launch_persistent_context(
         str(_PROFILE_DIR), headless=True, viewport={"width": 1400, "height": 1000},
     )
+    # The profile dir is wiped on every redeploy, so the login cookies are
+    # also kept in Postgres and re-injected here -- no re-login needed.
+    try:
+        from common import pg_store as _pg
+        saved = _pg.load_json(_COOKIE_KEY, None, None) if _pg.pg_active() else None
+        if saved:
+            await _browser_context.add_cookies(saved)
+    except Exception as e:
+        print(f"[smallcase_login] could not restore saved cookies: {e}")
     _page = _browser_context.pages[0] if _browser_context.pages else await _browser_context.new_page()
     return _page
+
+
+_COOKIE_KEY = "smallcase_session_cookies"
+
+
+async def _persist_cookies():
+    try:
+        from common import pg_store as _pg
+        if _pg.pg_active() and _browser_context is not None:
+            _pg.save_json(_COOKIE_KEY, None, await _browser_context.cookies())
+    except Exception as e:
+        print(f"[smallcase_login] could not persist cookies: {e}")
 
 
 async def _debug_dump(tag: str):
@@ -171,7 +192,10 @@ async def _is_logged_in() -> bool:
         await page.goto(_LOGIN_URL, wait_until="load", timeout=20000)
         await page.wait_for_timeout(1500)
         body = await page.inner_text("body")
-        return "Subscribed" in body  # distinct word from "Subscribers Only" (the logged-out label)
+        logged_in = "Subscribed" in body  # distinct word from "Subscribers Only" (the logged-out label)
+        if logged_in:
+            await _persist_cookies()  # keep the freshest session cookies in Postgres
+        return logged_in
     except Exception as e:
         print(f"[smallcase_login] login check exception: {e}")
         return False
@@ -413,15 +437,6 @@ async def _fetch_daily_values_locked() -> dict:
         port_pts = (body.get("data", {}).get(scid) or {}).get("points", [])
         bench_pts = (body.get("data", {}).get(bench_id) or {}).get("points", [])
         results[basket] = _merge_basket_points(hi, basket, port_pts, bench_pts)
-        results[basket]["_debug"] = {
-            "scid": scid,
-            "bench_id": bench_id,
-            "data_keys": list((body.get("data") or {}).keys()),
-            "port_pts_count": len(port_pts),
-            "bench_pts_count": len(bench_pts),
-            "port_last_date": port_pts[-1]["date"] if port_pts else None,
-            "bench_last_date": bench_pts[-1]["date"] if bench_pts else None,
-        }
 
     if any(r.get("added_dates") for r in results.values()):
         _save_historical_index(hi)

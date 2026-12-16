@@ -27,6 +27,7 @@ from persistence import (
     _load_buy_price_data, _save_buy_price_data,
 )
 from common.json_store import save_json as _common_save_json
+from common import pg_store as _pg
 from buy_price_gains import (
     _parse_buy_events, _current_series_buy_events, _date_to_ts, _add_event,
     _recalc_basket_buy_prices,
@@ -44,18 +45,17 @@ def _load_ca() -> list:
     global _ca_mem
     if _ca_mem is not None:
         return _ca_mem
-    if _CA_FILE.exists():
-        with open(_CA_FILE, "r", encoding="utf-8") as f:
-            _ca_mem = json.load(f)
-            return _ca_mem
-    _ca_mem = []
+    _ca_mem = _pg.load_json("corporate_actions", _CA_FILE, [])
     return _ca_mem
 
 
 def _save_ca(data: list) -> None:
     global _ca_mem
     _ca_mem = data
-    _common_save_json(str(_CA_FILE), data, f"webportal/backend/{_CA_FILE.name}", sync=False)
+    if _pg.pg_active():
+        _pg.save_json("corporate_actions", _CA_FILE, data)
+    else:
+        _common_save_json(str(_CA_FILE), data, f"webportal/backend/{_CA_FILE.name}", sync=False)
 
 
 def _factor(record: dict) -> float:

@@ -102,8 +102,28 @@ async def _ensure_page():
     _browser_context = await _pw.chromium.launch_persistent_context(
         str(_PROFILE_DIR), headless=True, viewport={"width": 1400, "height": 1000},
     )
+    # Profile dir is wiped on redeploy -- cookies are kept in Postgres too.
+    try:
+        from common import pg_store as _pg
+        saved = _pg.load_json(_COOKIE_KEY, None, None) if _pg.pg_active() else None
+        if saved:
+            await _browser_context.add_cookies(saved)
+    except Exception as e:
+        print(f"[competitor_login] could not restore saved cookies: {e}")
     _page = _browser_context.pages[0] if _browser_context.pages else await _browser_context.new_page()
     return _page
+
+
+_COOKIE_KEY = "competitor_session_cookies"
+
+
+async def _persist_cookies():
+    try:
+        from common import pg_store as _pg
+        if _pg.pg_active() and _browser_context is not None:
+            _pg.save_json(_COOKIE_KEY, None, await _browser_context.cookies())
+    except Exception as e:
+        print(f"[competitor_login] could not persist cookies: {e}")
 
 
 async def _debug_dump(tag: str):
@@ -122,7 +142,10 @@ async def _is_logged_in() -> bool:
         await page.goto(_LOGIN_URL, wait_until="load", timeout=20000)
         await page.wait_for_timeout(1500)
         body = await page.inner_text("body")
-        return "Subscribed" in body
+        logged_in = "Subscribed" in body
+        if logged_in:
+            await _persist_cookies()
+        return logged_in
     except Exception as e:
         print(f"[competitor_login] login check exception: {e}")
         return False

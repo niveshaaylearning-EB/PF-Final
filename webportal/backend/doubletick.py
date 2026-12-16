@@ -37,10 +37,10 @@ def get_recipients() -> list[dict]:
     original test-number setup working until someone adds real recipients
     through the UI."""
     try:
-        if _RECIPIENTS_FILE.exists():
-            data = json.loads(_RECIPIENTS_FILE.read_text(encoding="utf-8"))
-            if data:
-                return data
+        from common import pg_store as _pg
+        data = _pg.load_json("whatsapp_recipients", _RECIPIENTS_FILE, [])
+        if data:
+            return data
     except Exception as e:
         print(f"[doubletick] could not read {_RECIPIENTS_FILE}: {e}")
     fallback = os.environ.get("DOUBLETICK_RESEARCH_RECIPIENTS", "")

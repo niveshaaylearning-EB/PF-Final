@@ -21,7 +21,7 @@ from buy_price_gains import (
     _refresh_gains_file, _backfill_all_sell_ohlc_bg,
 )
 from persistence import (
-    BASKET_DISPLAY_NAMES, _ACTIVITY_LOG_FILE,
+    BASKET_DISPLAY_NAMES, _load_activity_log,
     _auto_save_rollback, _push_undo_snapshot, _require_admin, _log_activity,
     _load_portfolios, _save_portfolios,
     _load_buy_price_data, _save_buy_price_data,
@@ -1171,16 +1171,14 @@ async def confirm_rebalance(
 async def get_activity_log(request: Request):
     """Return recent rebalance activity log — admin only."""
     _require_admin(request)
-    log = json.loads(_ACTIVITY_LOG_FILE.read_text()) if _ACTIVITY_LOG_FILE.exists() else []
-    return log
+    return _load_activity_log()
 
 
 @router.get("/api/last-rebalance-file/{basket}")
 async def get_last_rebalance_file(basket: str):
     """Filename of the most recently confirmed rebalance upload for a basket
     (not admin-gated -- just a filename, shown as an informational tab)."""
-    log = json.loads(_ACTIVITY_LOG_FILE.read_text()) if _ACTIVITY_LOG_FILE.exists() else []
-    for entry in log:
+    for entry in _load_activity_log():
         details = entry.get("details") or {}
         if entry.get("action") == "rebalance_upload" and details.get("basket") == basket and details.get("filename"):
             return {"filename": details["filename"], "uploadedAt": entry.get("ts", ""), "uploadedBy": entry.get("user", "")}
