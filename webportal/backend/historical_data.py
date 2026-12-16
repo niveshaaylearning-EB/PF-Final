@@ -29,6 +29,22 @@ async def get_index_history():
     return _load_historical_index()
 
 
+@router.post("/api/admin/restore-historical-index")
+async def restore_historical_index(request: Request):
+    """One-off recovery endpoint: overwrite historical_index.json wholesale
+    from a full JSON dump (e.g. one pulled from this same endpoint's GET
+    sibling /api/index-history before a redeploy wiped the non-persistent
+    disk back to its Docker-image baseline -- the same root persistence bug
+    previously fixed for SQL tables via Postgres, but this file is still a
+    plain file on that same non-persistent disk)."""
+    _require_admin(request)
+    payload = await request.json()
+    if not isinstance(payload, dict) or not payload:
+        raise HTTPException(status_code=400, detail="Expected a non-empty JSON object (the full historical_index.json shape).")
+    _save_historical_index(payload)
+    return {"ok": True, "baskets_restored": list(payload.keys())}
+
+
 @router.get("/api/stock-exposure")
 async def get_stock_exposure():
     """Combined weightage of each stock across all baskets -- how concentrated
