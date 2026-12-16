@@ -444,22 +444,41 @@ async def _fetch_daily_values_locked() -> dict:
         # smallcase's "1m" series lags its "1y" one by a day or more (confirmed
         # 2026-12-16: 1m ended 10 Dec while 1y already had 11 Dec), so merge
         # both -- 1m gives every trading day, 1y contributes the newest close.
+        # A basket under a year old (Techstack) has no "1y" view at all --
+        # smallcase rejects it -- so read the durations smallcase itself lists
+        # in the 1m response and only add the next-longer one it offers.
         port_by_date, bench_by_date, err = {}, {}, None
-        for dur in ("1y", "1m"):
+
+        async def _get(dur):
             url = (f"https://api.smallcase.com/sam/graph/performance?currency=INR&duration={dur}"
                    f"&scids[]={scid}&stockBenchmarkIds[]={bench_id}")
-            try:
-                resp = await client.get(url)
-            except Exception as e:
-                err = f"request failed: {e}"
-                continue
-            if resp.status_code != 200:
-                err = f"HTTP {resp.status_code}"
-                continue
-            body = resp.json()
-            for p in (body.get("data", {}).get(scid) or {}).get("points", []):
+            last = None
+            for attempt in range(3):
+                try:
+                    resp = await client.get(url)
+                    if resp.status_code == 200:
+                        return resp.json(), None
+                    last = f"HTTP {resp.status_code}"
+                    if resp.status_code < 500:
+                        break
+                except Exception as e:
+                    last = f"request failed: {e}"
+                await asyncio.sleep(1 + attempt)
+            return None, last
+
+        body, err = await _get("1m")
+        bodies = [body] if body else []
+        if body:
+            offered = (body.get("data") or {}).get("durations") or []
+            extra = next((d for d in ("1y", "3m", "6m") if d in offered), None)
+            if extra:
+                b2, _ = await _get(extra)  # optional -- failure here is not an error
+                if b2:
+                    bodies.insert(0, b2)
+        for b in bodies:
+            for p in ((b.get("data") or {}).get(scid) or {}).get("points", []):
                 port_by_date[p["date"][:10]] = p
-            for p in (body.get("data", {}).get(bench_id) or {}).get("points", []):
+            for p in ((b.get("data") or {}).get(bench_id) or {}).get("points", []):
                 bench_by_date[p["date"][:10]] = p
         if not port_by_date:
             results[basket] = {"ok": False, "error": err or "No points returned"}
