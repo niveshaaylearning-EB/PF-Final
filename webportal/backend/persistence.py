@@ -6,6 +6,7 @@ directly from here, same pattern as backend/common/ on the main backend.
 """
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import HTTPException, Request
@@ -13,6 +14,33 @@ from fastapi import HTTPException, Request
 from portfolio_data import BUY_PRICE_DETAILS, PORTFOLIOS_DATA
 from common.admin import is_admin_email
 from common.json_store import save_json as _common_save_json
+
+# backend/ is already on sys.path by the time this module is imported (see
+# main.py's sys.path.insert, which runs before its `from persistence import`).
+# Reusing backend/database.py's engine/JsonBlob -- rather than opening a
+# second connection pool here -- means this really is the SAME Postgres
+# connection the main app's own tables use, not a parallel one.
+import database as _database
+
+_PG_ACTIVE = _database.SQLALCHEMY_DATABASE_URL.startswith("postgres")
+
+
+def _db_load_json(key: str, default=None):
+    with _database.SessionLocal() as s:
+        row = s.query(_database.JsonBlob).filter_by(key=key).first()
+        return json.loads(row.data) if row is not None else default
+
+
+def _db_save_json(key: str, data) -> None:
+    content = json.dumps(data, ensure_ascii=False)
+    now = datetime.now(timezone.utc).isoformat()
+    with _database.SessionLocal() as s:
+        row = s.query(_database.JsonBlob).filter_by(key=key).first()
+        if row is None:
+            s.add(_database.JsonBlob(key=key, data=content, updated_at=now))
+        else:
+            row.data, row.updated_at = content, now
+        s.commit()
 
 BASKET_DISPLAY_NAMES = {
     "Green_Energy":        "Green Energy",
@@ -97,9 +125,10 @@ def _save_pending_rebalance_reports(data: dict) -> None:
 def _load_competitor_data() -> dict:
     """Keyed by our internal competitor key (competitor_login.py's
     COMPETITOR_SMALLCASE_MAP) -- last-fetched snapshot per competitor smallcase
-    (stocks & weights, performance text, rebalance timeline text). Not pushed
-    to GitHub -- purely a local cache, refreshed by the daily loop or a manual
-    fetch."""
+    (stocks & weights, performance text, rebalance timeline text). Refreshed
+    by the daily loop or a manual fetch."""
+    if _PG_ACTIVE:
+        return _db_load_json("competitor_data", {})
     if _COMPETITOR_DATA_FILE.exists():
         try:
             return json.loads(_COMPETITOR_DATA_FILE.read_text(encoding="utf-8"))
@@ -108,6 +137,9 @@ def _load_competitor_data() -> dict:
     return {}
 
 def _save_competitor_data(data: dict) -> None:
+    if _PG_ACTIVE:
+        _db_save_json("competitor_data", data)
+        return
     _COMPETITOR_DATA_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 def _log_activity(action: str, user: str, details: dict):
@@ -128,6 +160,13 @@ def _log_activity(action: str, user: str, details: dict):
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _load_portfolios() -> dict:
+    # Postgres is already the single shared source of truth across every
+    # process (the standalone :8001 run and the /wp-mounted copy alike), so
+    # there's no cross-process staleness to solve here the way the mtime
+    # check below solves it for the file -- always read fresh.
+    if _PG_ACTIVE:
+        return _db_load_json("portfolios", None) or dict(PORTFOLIOS_DATA)
+
     global _portfolios_mem, _portfolios_mem_mtime
     try:
         disk_mtime = _PORTFOLIOS_FILE.stat().st_mtime if _PORTFOLIOS_FILE.exists() else None
@@ -148,8 +187,13 @@ def _load_portfolios() -> dict:
     return _portfolios_mem
 
 
-def _save_and_push(file_path: Path, data: dict) -> None:
-    """Write JSON to disk and push to GitHub in background (shared with backend/main.py)."""
+def _save_and_push(file_path: Path, data: dict, db_key: str | None = None) -> None:
+    """Write JSON to disk and push to GitHub in background (shared with
+    backend/main.py) -- or, once Postgres is the active store, write straight
+    to json_blobs instead and skip the file/GitHub path entirely."""
+    if _PG_ACTIVE and db_key:
+        _db_save_json(db_key, data)
+        return
     _common_save_json(str(file_path), data, f"webportal/backend/{file_path.name}", sync=False)
 
 
@@ -216,6 +260,9 @@ def _reconcile_liquidcase(data: dict) -> dict:
 def _save_portfolios(data: dict) -> None:
     global _portfolios_mem, _portfolios_mem_mtime
     data = _reconcile_liquidcase(data)
+    if _PG_ACTIVE:
+        _save_and_push(_PORTFOLIOS_FILE, data, db_key="portfolios")
+        return
     _portfolios_mem = data          # update memory cache immediately
     _save_and_push(_PORTFOLIOS_FILE, data)
     try:
@@ -227,6 +274,8 @@ def _save_portfolios(data: dict) -> None:
 
 
 def _load_buy_price_data() -> dict:
+    if _PG_ACTIVE:
+        return _db_load_json("buy_price_data", None) or dict(BUY_PRICE_DETAILS)
     global _buy_price_mem
     if _buy_price_mem is not None:
         return _buy_price_mem
@@ -239,12 +288,17 @@ def _load_buy_price_data() -> dict:
 
 
 def _save_buy_price_data(data: dict) -> None:
+    if _PG_ACTIVE:
+        _save_and_push(_BUY_PRICE_FILE, data, db_key="buy_price_data")
+        return
     global _buy_price_mem
     _buy_price_mem = data           # update memory cache immediately
     _save_and_push(_BUY_PRICE_FILE, data)
 
 
 def _load_rebalance_history() -> dict:
+    if _PG_ACTIVE:
+        return _db_load_json("rebalance_history", {})
     global _rh_mem
     if _rh_mem is not None:
         return _rh_mem
@@ -257,18 +311,27 @@ def _load_rebalance_history() -> dict:
 
 
 def _save_rebalance_history(data: dict) -> None:
+    if _PG_ACTIVE:
+        _save_and_push(_RH_FILE, data, db_key="rebalance_history")
+        return
     global _rh_mem
     _rh_mem = data
     _save_and_push(_RH_FILE, data)
 
 
 def _save_gains(gains: dict) -> None:
-    """Write gains_statement.json locally (not pushed to GitHub -- derived/recomputable data)."""
+    """Write gains_statement.json locally (not pushed to GitHub, not moved to
+    Postgres -- purely derived/recomputable data, cheap to regenerate)."""
     with open(_GAINS_FILE, "w", encoding="utf-8") as f:
         json.dump(gains, f, indent=2, ensure_ascii=False)
 
 
 def _load_historical_index() -> dict:
+    if _PG_ACTIVE:
+        data = _db_load_json("historical_index", None)
+        if data is None:
+            raise HTTPException(status_code=404, detail="historical_index not found in json_blobs")
+        return data
     if not _HIST_INDEX_FILE.exists():
         raise HTTPException(status_code=404, detail="historical_index.json not found")
     with open(_HIST_INDEX_FILE, encoding="utf-8") as f:
@@ -276,6 +339,9 @@ def _load_historical_index() -> dict:
 
 
 def _save_historical_index(hi: dict) -> None:
+    if _PG_ACTIVE:
+        _db_save_json("historical_index", hi)
+        return
     with open(_HIST_INDEX_FILE, "w", encoding="utf-8") as f:
         json.dump(hi, f, indent=2, ensure_ascii=False)
 
