@@ -27,6 +27,7 @@ its own cwd check is the one that's actually correct, so it just does the
 real work -- no loop.
 """
 import asyncio
+import json
 import os
 import re
 from pathlib import Path
@@ -138,8 +139,19 @@ async def _ensure_page():
     try:
         from common import pg_store as _pg
         saved = _pg.load_json(_COOKIE_KEY, None, None) if _pg.pg_active() else None
+        if isinstance(saved, list):  # older format: cookies only
+            saved = {"cookies": saved, "origins": []}
         if saved:
-            await _browser_context.add_cookies(saved)
+            await _browser_context.add_cookies(saved.get("cookies") or [])
+            # smallcase keeps part of its session in localStorage, which the
+            # cookies alone don't restore -- seed it before any page script runs.
+            for origin in saved.get("origins") or []:
+                items = {i["name"]: i["value"] for i in origin.get("localStorage") or []}
+                if items:
+                    await _browser_context.add_init_script(
+                        "(() => { if (location.origin !== %s) return; const d = %s;"
+                        " for (const k in d) { if (localStorage.getItem(k) === null) localStorage.setItem(k, d[k]); } })();"
+                        % (json.dumps(origin["origin"]), json.dumps(items)))
     except Exception as e:
         print(f"[smallcase_login] could not restore saved cookies: {e}")
     _page = _browser_context.pages[0] if _browser_context.pages else await _browser_context.new_page()
@@ -153,7 +165,7 @@ async def _persist_cookies():
     try:
         from common import pg_store as _pg
         if _pg.pg_active() and _browser_context is not None:
-            _pg.save_json(_COOKIE_KEY, None, await _browser_context.cookies())
+            _pg.save_json(_COOKIE_KEY, None, await _browser_context.storage_state())
     except Exception as e:
         print(f"[smallcase_login] could not persist cookies: {e}")
 
@@ -418,9 +430,11 @@ def merge_ingested_payload(payload: dict) -> dict:
 async def _fetch_daily_values_locked() -> dict:
     from persistence import _load_historical_index, _save_historical_index
 
-    page = await _ensure_page()
-    if not await _is_logged_in():
-        return {"ok": False, "error": "Not logged in to smallcase -- use the login button first."}
+    # This graph API is public (confirmed 2026-12-16: 200 with real data and
+    # no cookies at all), so no browser/login is needed -- a lost smallcase
+    # session must never block the daily values again.
+    import httpx
+    client = httpx.AsyncClient(timeout=30, headers={"User-Agent": "Mozilla/5.0"})
 
     hi = _load_historical_index()
     results = {}
@@ -434,11 +448,15 @@ async def _fetch_daily_values_locked() -> dict:
         for dur in ("1y", "1m"):
             url = (f"https://api.smallcase.com/sam/graph/performance?currency=INR&duration={dur}"
                    f"&scids[]={scid}&stockBenchmarkIds[]={bench_id}")
-            resp = await page.request.get(url)
-            if resp.status != 200:
-                err = f"HTTP {resp.status}"
+            try:
+                resp = await client.get(url)
+            except Exception as e:
+                err = f"request failed: {e}"
                 continue
-            body = await resp.json()
+            if resp.status_code != 200:
+                err = f"HTTP {resp.status_code}"
+                continue
+            body = resp.json()
             for p in (body.get("data", {}).get(scid) or {}).get("points", []):
                 port_by_date[p["date"][:10]] = p
             for p in (body.get("data", {}).get(bench_id) or {}).get("points", []):
@@ -449,6 +467,7 @@ async def _fetch_daily_values_locked() -> dict:
         port_pts = [port_by_date[k] for k in sorted(port_by_date)]
         bench_pts = [bench_by_date[k] for k in sorted(bench_by_date)]
         results[basket] = _merge_basket_points(hi, basket, port_pts, bench_pts)
+    await client.aclose()
 
     if any(r.get("added_dates") for r in results.values()):
         _save_historical_index(hi)

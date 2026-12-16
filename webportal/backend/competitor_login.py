@@ -18,6 +18,7 @@ authenticates itself exactly as it would for a human visiting normally. The
 parsing logic below is a direct port of the bookmarklet's (JS) version,
 confirmed against real rendered output from a subscribed account."""
 import asyncio
+import json
 import os
 import re
 from pathlib import Path
@@ -106,8 +107,17 @@ async def _ensure_page():
     try:
         from common import pg_store as _pg
         saved = _pg.load_json(_COOKIE_KEY, None, None) if _pg.pg_active() else None
+        if isinstance(saved, list):  # older format: cookies only
+            saved = {"cookies": saved, "origins": []}
         if saved:
-            await _browser_context.add_cookies(saved)
+            await _browser_context.add_cookies(saved.get("cookies") or [])
+            for origin in saved.get("origins") or []:
+                items = {i["name"]: i["value"] for i in origin.get("localStorage") or []}
+                if items:
+                    await _browser_context.add_init_script(
+                        "(() => { if (location.origin !== %s) return; const d = %s;"
+                        " for (const k in d) { if (localStorage.getItem(k) === null) localStorage.setItem(k, d[k]); } })();"
+                        % (json.dumps(origin["origin"]), json.dumps(items)))
     except Exception as e:
         print(f"[competitor_login] could not restore saved cookies: {e}")
     _page = _browser_context.pages[0] if _browser_context.pages else await _browser_context.new_page()
@@ -121,7 +131,7 @@ async def _persist_cookies():
     try:
         from common import pg_store as _pg
         if _pg.pg_active() and _browser_context is not None:
-            _pg.save_json(_COOKIE_KEY, None, await _browser_context.cookies())
+            _pg.save_json(_COOKIE_KEY, None, await _browser_context.storage_state())
     except Exception as e:
         print(f"[competitor_login] could not persist cookies: {e}")
 
