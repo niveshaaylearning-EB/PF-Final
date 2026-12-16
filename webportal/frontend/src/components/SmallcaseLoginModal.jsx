@@ -26,6 +26,12 @@ async function getJson(path) {
   return data;
 }
 
+const fmtDay = (d) => {
+  if (!d) return 'latest';
+  const dt = new Date(`${d}T00:00:00`);
+  return isNaN(dt) ? d : dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
 export default function SmallcaseLoginModal({ onClose }) {
   // 'checking' | 'phone' | 'otp' | 'done' -- starts on 'checking' so we don't
   // blindly try the phone/OTP flow (and fail looking for a Login button that
@@ -188,7 +194,11 @@ export default function SmallcaseLoginModal({ onClose }) {
               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                 {Object.entries(fetchResult).map(([basket, r]) => (
                   <div key={basket}>
-                    {basket}: {r.ok ? `${(r.added_dates || []).length} new date(s)` : r.error}
+                    {basket}: {r.ok
+                      ? ((r.added_dates || []).length
+                          ? `${r.added_dates.length} new date(s) added, now up to ${fmtDay(r.latest_date)}`
+                          : `already up to date (${fmtDay(r.latest_date)}), smallcase hasn't published a newer day yet`)
+                      : r.error}
                   </div>
                 ))}
               </div>

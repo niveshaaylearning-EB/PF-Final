@@ -486,6 +486,8 @@ async def _fetch_daily_values_locked() -> dict:
         port_pts = [port_by_date[k] for k in sorted(port_by_date)]
         bench_pts = [bench_by_date[k] for k in sorted(bench_by_date)]
         results[basket] = _merge_basket_points(hi, basket, port_pts, bench_pts)
+        series = hi.get(basket, {}).get("data") or []
+        results[basket]["latest_date"] = series[-1]["date"] if series else None
     await client.aclose()
 
     if any(r.get("added_dates") for r in results.values()):
