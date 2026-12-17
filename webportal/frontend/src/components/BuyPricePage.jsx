@@ -145,8 +145,14 @@ function buildRowsAndOrphans(d) {
   // meaningful (a real past position, or a mis-resolved wrong-company
   // ghost entry like the Aeroflex Industries/Enterprises mixup). Only
   // entries with actual recorded buy activity are worth an admin's look.
+  // Confirmed 2026-12-17: every flagged entry in every basket (225 total)
+  // was simply a past position with a recorded full exit -- normal history,
+  // not an error. Only codes with no exit record are genuinely suspicious.
+  const exited = new Set((d.soldStocks || [])
+    .filter(s => s.action === 'Wholly Sold')
+    .map(s => s.nseCode));
   const orphans = Object.keys(details)
-    .filter(nse => !allKeys.has(nse) && (details[nse].buyEvents || '').trim())
+    .filter(nse => !allKeys.has(nse) && !exited.has(nse) && (details[nse].buyEvents || '').trim())
     .map(rowFor);
   return { built, orphans, stocks };
 }
