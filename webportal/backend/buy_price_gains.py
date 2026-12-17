@@ -23,7 +23,7 @@ from persistence import (
     _save_gains,
     _load_undo_snapshots, _save_undo_snapshots,
     _auto_save_rollback, _push_undo_snapshot,
-    _require_admin,
+    _require_admin, _log_activity,
 )
 
 router = APIRouter()
@@ -1261,7 +1261,7 @@ async def get_undo_count(basket: str):
 
 @router.post("/api/undo/{basket}")
 async def undo_basket(basket: str, background_tasks: BackgroundTasks, request: Request):
-    _require_admin(request)
+    admin_email = _require_admin(request)
     snaps = _load_undo_snapshots()
     basket_snaps = snaps.get(basket, [])
     if not basket_snaps:
@@ -1285,6 +1285,12 @@ async def undo_basket(basket: str, background_tasks: BackgroundTasks, request: R
 
     background_tasks.add_task(_recalc_basket_buy_prices, basket)
     background_tasks.add_task(_refresh_gains_file)
+    _log_activity("undo", admin_email, {
+        "basket": basket,
+        "basketLabel": BASKET_DISPLAY_NAMES.get(basket, basket),
+        "undid": snapshot.get("label", ""),
+        "remainingUndos": len(basket_snaps),
+    })
     return {"ok": True, "remainingUndos": len(basket_snaps)}
 
 

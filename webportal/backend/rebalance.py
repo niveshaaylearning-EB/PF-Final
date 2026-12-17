@@ -686,6 +686,12 @@ async def upload_rebalance(
     }
 
 
+# A timeline-file date within this many calendar days of an already-recorded rebalance
+# (that the file doesn't list separately) is the same rebalance, not a new one.
+# 3 covers trade-date vs next-working-day across a weekend.
+_NEAR_DUP_DAYS = 3
+
+
 @router.post("/api/preview-rebalance")
 async def preview_rebalance(
     request: Request,
@@ -759,17 +765,37 @@ async def preview_rebalance(
     all_dates_sorted = sorted(date_buckets.keys(), key=lambda d: _date_to_ts(d))
     rh_pre         = _load_rebalance_history()
     existing_dates = {e.get("date", "").strip() for e in rh_pre.get(basket, [])}
-    new_dates      = [d for d in all_dates_sorted if d not in existing_dates]
+    # The same rebalance is often recorded under two dates a day or so apart: the
+    # smallcase report / trade date (what admins enter from the PDF) vs the
+    # timeline file's date. Treat a file date as already recorded when an existing
+    # history date lies within _NEAR_DUP_DAYS of it AND that existing date is not
+    # itself a separate block in the file (if it were, smallcase lists them as two
+    # distinct rebalances). Matching is one-to-one, closest first, so a genuinely
+    # new rebalance a few days after a matched pair is still picked up.
+    file_dates = set(all_dates_sorted)
+    near_dup: dict[str, str] = {}          # file date -> existing date it duplicates
+    unmatched_file = [d for d in all_dates_sorted if d not in existing_dates]
+    for ex in sorted(existing_dates - file_dates, key=lambda d: _date_to_ts(d)):
+        ex_ts = _date_to_ts(ex)
+        if not ex_ts:
+            continue
+        cands = [d for d in unmatched_file
+                 if d not in near_dup and abs(_date_to_ts(d) - ex_ts) <= _NEAR_DUP_DAYS * 86400]
+        if cands:
+            near_dup[min(cands, key=lambda d: abs(_date_to_ts(d) - ex_ts))] = ex
+    new_dates = [d for d in unmatched_file if d not in near_dup]
 
     if not new_dates:
         latest_in_file = all_dates_sorted[-1] if all_dates_sorted else "unknown"
         latest_existing = max(existing_dates, key=lambda d: _date_to_ts(d)) if existing_dates else "none"
+        same_as = near_dup.get(latest_in_file)
         return {
             "duplicate": True,
             "message": (
                 f"No new dates found in this file. "
-                f"Latest date detected in file: {latest_in_file}. "
-                f"Latest date already in system: {latest_existing}. "
+                f"Latest date detected in file: {latest_in_file}"
+                + (f" (same rebalance as {same_as}, already recorded)" if same_as else "")
+                + f". Latest date already in system: {latest_existing}. "
                 f"Please ensure the new rebalance date has been added to the Excel file before uploading."
             ),
         }
@@ -795,16 +821,22 @@ async def preview_rebalance(
     curr_stocks_l = pf_data.get(basket, [])
     nse_sym_list  = price_engine._nse_symbols_cache or await _fetch_nse_symbols()
 
+    # Resolve every block in the file (not just the new ones): the file's own previous
+    # block is the baseline for each new date, because it lists the FULL composition,
+    # whereas history rows entered from a smallcase PDF hold only the stocks that changed.
+    resolved: dict[str, str] = {}
     date_stock_map: dict[str, list] = {}
-    for d in new_dates:
+    for d in all_dates_sorted:
         raw_entries = date_buckets[d]
         weight_sum  = sum(w for _, w in raw_entries)
         scale       = 100.0 if weight_sum <= 2.0 else 1.0
         stocks_d: list = []
         for name, weight in raw_entries:
-            nse = (history_name_map.get(_norm_name(name))
-                   or _resolve_nse(name, curr_stocks_l, nse_sym_list)
-                   or name.upper())
+            if name not in resolved:
+                resolved[name] = (history_name_map.get(_norm_name(name))
+                                  or _resolve_nse(name, curr_stocks_l, nse_sym_list)
+                                  or name.upper())
+            nse = resolved[name]
             stocks_d.append({
                 "nseCode": nse, "securityName": name, "segment": "Equity",
                 "weight": round(weight * scale, 4), "date": d,
@@ -818,7 +850,7 @@ async def preview_rebalance(
     latest_new    = new_dates[-1]
     current_codes = {s["nseCode"] for s in date_stock_map.get(latest_new, [])}
     date_snaps    = {d: {s["nseCode"]: s for s in date_stock_map[d]}
-                     for d in new_dates if d in date_stock_map}
+                     for d in all_dates_sorted if d in date_stock_map}
 
     bh = rh_pre.get(basket, [])
     by_date_h: dict = {}
@@ -856,6 +888,12 @@ async def preview_rebalance(
         """{nseCode: {securityName, segment, weight}} snapshot for the correct
         predecessor of target_date — full detail, not just weight, so exited
         stocks can still be labelled correctly."""
+        # Prefer the file's own previous block: smallcase's timeline is a complete
+        # composition at every date, so this compares like with like.
+        file_earlier = [d for d in all_dates_sorted
+                        if d in date_snaps and _date_to_ts(d) < _date_to_ts(target_date)]
+        if file_earlier:
+            return date_snaps[file_earlier[-1]]
         earlier = [d for d in existing_dates if _date_to_ts(d) < _date_to_ts(target_date)]
         earlier += [d for d in new_dates if d != target_date and _date_to_ts(d) < _date_to_ts(target_date)]
         if not earlier:
