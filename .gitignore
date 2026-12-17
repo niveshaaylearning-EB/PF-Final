@@ -74,3 +74,6 @@ webportal/backend/smallcase_session_profile/
 webportal/backend/smallcase_session_profile_competitor/
 webportal/backend/smallcase_debug_*.png
 webportal/backend/smallcase_debug_*.html
+
+# Local backups made by backend/pull_live_data.py (contain user data)
+backend/portfolio.db.bak-*

@@ -105,6 +105,9 @@ def main() -> None:
         backup = local_db.with_name(f"portfolio.db.bak-{datetime.now():%Y%m%d-%H%M%S}")
         shutil.copy2(local_db, backup)
         print(f"Backed up local database -> {backup.name}")
+        # Runs on every local launch (start.bat) -- keep only the last 3.
+        for old in sorted(BACKEND.glob("portfolio.db.bak-*"))[:-3]:
+            old.unlink(missing_ok=True)
 
     with prod.connect() as pc:
         # 1. Tables
