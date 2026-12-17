@@ -114,6 +114,9 @@ Rules:
 
 
 def _load_cache() -> dict:
+    from common import pg_store as _pg
+    if _pg.pg_active():
+        return _pg.load_json("rebalance_insights_cache", None, {})
     if _CACHE_FILE.exists():
         try:
             return json.loads(_CACHE_FILE.read_text(encoding="utf-8"))
@@ -123,6 +126,10 @@ def _load_cache() -> dict:
 
 
 def _save_cache(data: dict) -> None:
+    from common import pg_store as _pg
+    if _pg.pg_active():
+        _pg.save_json("rebalance_insights_cache", None, data)
+        return
     _CACHE_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 

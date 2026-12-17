@@ -183,8 +183,11 @@ _HISTORIC_TTL = 6 * 3600            # 6 hours in seconds
 _HISTORIC_CACHE_FILE = os.path.join(os.path.dirname(__file__), 'historic_cache.json')
 
 def _load_disk_cache() -> dict:
-    """Load the persisted historic cache from disk at startup."""
+    """Load the persisted historic cache at startup (Postgres in production)."""
     try:
+        from common import pg_store as _pgc
+        if _pgc.pg_active():
+            return _pgc.load_json("historic_cache", None, {})
         if os.path.exists(_HISTORIC_CACHE_FILE):
             with open(_HISTORIC_CACHE_FILE, 'r', encoding='utf-8') as f:
                 return json.load(f)
@@ -196,6 +199,10 @@ def _save_disk_cache(cache: dict):
     """Persist the historic cache to disk atomically (temp file + rename, thread-safe)."""
     with _historic_cache_lock:
         try:
+            from common import pg_store as _pgc
+            if _pgc.pg_active():
+                _pgc.save_json("historic_cache", None, cache)
+                return
             dir_ = os.path.dirname(_HISTORIC_CACHE_FILE) or '.'
             fd, tmp_path = tempfile.mkstemp(dir=dir_, suffix='.tmp')
             try:

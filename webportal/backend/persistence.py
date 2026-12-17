@@ -301,10 +301,23 @@ def _save_rebalance_history(data: dict) -> None:
 
 
 def _save_gains(gains: dict) -> None:
-    """Write gains_statement.json locally (not pushed to GitHub, not moved to
-    Postgres -- purely derived/recomputable data, cheap to regenerate)."""
+    """Derived/recomputable data, but kept in Postgres too so a redeploy
+    doesn't force a full recompute on the first page load."""
+    if _PG_ACTIVE:
+        _db_save_json("gains_statement", gains)
+        return
     with open(_GAINS_FILE, "w", encoding="utf-8") as f:
         json.dump(gains, f, indent=2, ensure_ascii=False)
+
+
+def _load_gains():
+    """Saved gains statement, or None if it has never been computed."""
+    if _PG_ACTIVE:
+        return _db_load_json("gains_statement", None)
+    if _GAINS_FILE.exists():
+        with open(_GAINS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    return None
 
 
 def _load_historical_index() -> dict:

@@ -66,6 +66,9 @@ _RESULTS_RETRY_TTL = 15 * 60  # 15 minutes -- short-lived cache when a source er
 
 def _load_results_cache() -> dict:
     try:
+        from common import pg_store as _pg
+        if _pg.pg_active():
+            return _pg.load_json("results_calendar_cache", None, {})
         if os.path.exists(_RESULTS_CACHE_FILE):
             with open(_RESULTS_CACHE_FILE, 'r', encoding='utf-8') as f:
                 return json.load(f)
@@ -75,6 +78,10 @@ def _load_results_cache() -> dict:
 
 def _save_results_cache(cache: dict):
     try:
+        from common import pg_store as _pg
+        if _pg.pg_active():
+            _pg.save_json("results_calendar_cache", None, cache)
+            return
         with open(_RESULTS_CACHE_FILE, 'w', encoding='utf-8') as f:
             json.dump(cache, f)
     except Exception as e:

@@ -1417,9 +1417,10 @@ async def correct_nse_code(key: str, body: dict, background_tasks: BackgroundTas
 async def get_gains_statement():
     """Return FIFO gains statement for all stocks with sell events.
     Serves from gains_statement.json if it exists; otherwise computes fresh."""
-    if _GAINS_FILE.exists():
-        with open(_GAINS_FILE, encoding="utf-8") as f:
-            return json.load(f)
+    from persistence import _load_gains
+    saved = _load_gains()
+    if saved is not None:
+        return saved
     gains = _compute_all_gains()
     _save_gains(gains)
     return gains

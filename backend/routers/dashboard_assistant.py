@@ -446,9 +446,9 @@ def _tool_get_result_update_status(args: dict) -> dict:
 
 
 def _tool_get_results_calendar(_args: dict) -> dict:
-    cache_file = Path(__file__).parent.parent / "results_calendar_cache.json"
     try:
-        cache = json.loads(cache_file.read_text(encoding="utf-8"))
+        from routers.results_calendar import _load_results_cache
+        cache = _load_results_cache()
         return {"events": (cache.get("calendar") or {}).get("data") or []}
     except Exception:
         return {"events": []}
