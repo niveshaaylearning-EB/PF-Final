@@ -1028,6 +1028,24 @@ async def preview_rebalance(
             history_entries.append({"nseCode": s["nseCode"], "securityName": s["securityName"],
                                     "segment": s["segment"], "weight": round(s["weight"], 4), "date": d})
 
+    # Never record a trade twice: if the trade log already has this exact event
+    # (same stock, buy/sell, date) -- e.g. a rebalance whose trades are recorded
+    # but whose date is missing from rebalance_history -- treat it as recorded.
+    recorded: set = set()
+    for code, det in basket_bp_curr.items():
+        for field, kind in (("buyEvents", "buy"), ("prevBuyEvents", "buy"),
+                            ("sellEvents", "sell"), ("prevSellEvents", "sell")):
+            for line in (det.get(field) or "").split("\n"):
+                if " * " in line:
+                    recorded.add((code, kind, line.split(" * ")[0].strip()))
+    historical_events = [e for e in historical_events
+                         if (e["nseCode"], e["eventType"], e["date"]) not in recorded]
+    _UT_KIND = {"New Addition": "buy", "Partial Add": "buy", "Partial Sell": "sell", "Wholly Sell": "sell"}
+    for row in slide2:
+        kind = _UT_KIND.get(row["updateType"])
+        if kind and (row["nseCode"], kind, row["eventDate"]) in recorded:
+            row.update(updateType="No Change", delta=0.0, change="Already recorded")
+
     # If every date in this upload turned out to match already-recorded compositions
     # exactly (a re-export with dates offset by a few days — e.g. trade date vs T+1
     # settlement date, the common case for this basket), there is nothing to review or
