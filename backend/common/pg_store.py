@@ -50,10 +50,21 @@ def load_json(key: str, path, default):
     return data
 
 
-def save_json(key: str, path, data) -> None:
+def load_json_text(key: str) -> str | None:
+    """Raw stored JSON text for `key` (Postgres only), or None if absent."""
+    if not pg_active():
+        return None
+    import database
+    with database.SessionLocal() as s:
+        row = s.get(database.JsonBlob, key)
+        return row.data if row is not None else None
+
+
+def save_json(key: str, path, data) -> str | None:
+    """Returns the stored JSON text (Postgres mode)."""
     if not pg_active():
         Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        return
+        return None
     import database
     content = json.dumps(data, ensure_ascii=False)
     with database.SessionLocal() as s:
@@ -63,6 +74,7 @@ def save_json(key: str, path, data) -> None:
         else:
             row.data, row.updated_at = content, _now()
         s.commit()
+    return content
 
 
 def store_file(key: str, path) -> None:

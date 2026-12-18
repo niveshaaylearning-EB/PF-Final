@@ -29,6 +29,73 @@ def _db_load_json(key: str, default=None):
 def _db_save_json(key: str, data) -> None:
     _pg.save_json(key, None, data)
 
+
+# ── Lost-update protection for the big shared blobs ──────────────────────────
+# portfolios / buy_price_data / rebalance_history are each ONE json_blobs row
+# holding every basket. Many code paths load a blob, await network calls for
+# seconds-to-minutes (OHLC fetches, sector lookups), then save the whole blob
+# back -- silently overwriting anything another request saved meanwhile.
+# Confirmed live 2026-12-17: two rebalance uploads a minute apart, and the
+# first one's background price jobs re-saved their stale copy, wiping the
+# second basket's (Green Energy's) applied rebalance from portfolios and
+# buy_price_data. Fix: remember the exact text each copy was loaded from, and
+# on save merge only what THIS caller changed into the latest stored version.
+
+class _TrackedBlob(dict):
+    """dict loaded from Postgres that remembers the text it was loaded from."""
+    _loaded_text: str | None = None
+
+
+def _load_tracked(key: str):
+    text = _pg.load_json_text(key)
+    if text is None:
+        return None
+    blob = _TrackedBlob(json.loads(text))
+    blob._loaded_text = text
+    return blob
+
+
+def _merge_changes(base: dict, latest: dict, mine: dict, depth: int) -> dict:
+    """Three-way merge: start from `latest`, re-apply every key `mine` changed
+    relative to `base` (recursing `depth` levels into dicts), and drop keys
+    `mine` deleted. Keys `mine` didn't touch keep their latest stored value."""
+    merged = dict(latest)
+    for k, v in mine.items():
+        if k in base and base[k] == v:
+            continue
+        b, l = base.get(k), latest.get(k)
+        if depth > 1 and isinstance(v, dict) and isinstance(b, dict) and isinstance(l, dict):
+            merged[k] = _merge_changes(b, l, v, depth - 1)
+        else:
+            merged[k] = v
+    for k in base:
+        if k not in mine:
+            merged.pop(k, None)
+    return merged
+
+
+def _merge_with_latest(key: str, data: dict, depth: int) -> dict:
+    """Bring `data` (in place) up to date with the latest stored blob, keeping
+    this caller's own changes. No-op for untracked dicts or when nothing else
+    was written since this copy was loaded."""
+    base_text = getattr(data, "_loaded_text", None)
+    if base_text is None:
+        return data
+    latest_text = _pg.load_json_text(key)
+    if latest_text is None or latest_text == base_text:
+        return data
+    merged = _merge_changes(json.loads(base_text), json.loads(latest_text), data, depth)
+    for k in [k for k in data if k not in merged]:
+        del data[k]
+    data.update(merged)
+    return data
+
+
+def _save_tracked(key: str, data: dict) -> None:
+    text = _pg.save_json(key, None, data)
+    if isinstance(data, _TrackedBlob):
+        data._loaded_text = text  # later saves of this same object diff against this
+
 BASKET_DISPLAY_NAMES = {
     "Green_Energy":        "Green Energy",
     "Mid_Small_Cap":       "Mid & Small Cap",
@@ -146,7 +213,7 @@ def _load_portfolios() -> dict:
     # there's no cross-process staleness to solve here the way the mtime
     # check below solves it for the file -- always read fresh.
     if _PG_ACTIVE:
-        return _db_load_json("portfolios", None) or dict(PORTFOLIOS_DATA)
+        return _load_tracked("portfolios") or dict(PORTFOLIOS_DATA)
 
     global _portfolios_mem, _portfolios_mem_mtime
     try:
@@ -240,10 +307,12 @@ def _reconcile_liquidcase(data: dict) -> dict:
 
 def _save_portfolios(data: dict) -> None:
     global _portfolios_mem, _portfolios_mem_mtime
-    data = _reconcile_liquidcase(data)
     if _PG_ACTIVE:
-        _save_and_push(_PORTFOLIOS_FILE, data, db_key="portfolios")
+        # basket level: each basket's holdings / sold ledger is a list
+        _merge_with_latest("portfolios", data, depth=1)
+        _save_tracked("portfolios", _reconcile_liquidcase(data))
         return
+    data = _reconcile_liquidcase(data)
     _portfolios_mem = data          # update memory cache immediately
     _save_and_push(_PORTFOLIOS_FILE, data)
     try:
@@ -256,7 +325,7 @@ def _save_portfolios(data: dict) -> None:
 
 def _load_buy_price_data() -> dict:
     if _PG_ACTIVE:
-        return _db_load_json("buy_price_data", None) or dict(BUY_PRICE_DETAILS)
+        return _load_tracked("buy_price_data") or dict(BUY_PRICE_DETAILS)
     global _buy_price_mem
     if _buy_price_mem is not None:
         return _buy_price_mem
@@ -270,7 +339,10 @@ def _load_buy_price_data() -> dict:
 
 def _save_buy_price_data(data: dict) -> None:
     if _PG_ACTIVE:
-        _save_and_push(_BUY_PRICE_FILE, data, db_key="buy_price_data")
+        # basket -> stock -> field: a price job adding buyOHLC to a stock can't
+        # wipe new buy/sell events written to that same stock meanwhile
+        _merge_with_latest("buy_price_data", data, depth=3)
+        _save_tracked("buy_price_data", data)
         return
     global _buy_price_mem
     _buy_price_mem = data           # update memory cache immediately
@@ -279,7 +351,7 @@ def _save_buy_price_data(data: dict) -> None:
 
 def _load_rebalance_history() -> dict:
     if _PG_ACTIVE:
-        return _db_load_json("rebalance_history", {})
+        return _load_tracked("rebalance_history") or {}
     global _rh_mem
     if _rh_mem is not None:
         return _rh_mem
@@ -293,7 +365,8 @@ def _load_rebalance_history() -> dict:
 
 def _save_rebalance_history(data: dict) -> None:
     if _PG_ACTIVE:
-        _save_and_push(_RH_FILE, data, db_key="rebalance_history")
+        _merge_with_latest("rebalance_history", data, depth=1)
+        _save_tracked("rebalance_history", data)
         return
     global _rh_mem
     _rh_mem = data
