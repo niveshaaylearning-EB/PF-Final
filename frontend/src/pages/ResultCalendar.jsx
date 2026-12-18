@@ -203,6 +203,118 @@ export default function ResultCalendar() {
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${fmt(start)}/${fmt(end)}&details=${details}`;
   };
 
+  // The API returns events from the last 30 days onward: split them so
+  // already-held ones show in their own "Recent" section, newest first.
+  const upcomingEvents = filteredEvents.filter(e => getDaysRemaining(e.date) >= 0);
+  const recentEvents = filteredEvents
+    .filter(e => getDaysRemaining(e.date) < 0)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+
+  const renderTable = (list, past) => (
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stock Name</th>
+                    <th>Code</th>
+                    <th>Type</th>
+                    <th>Baskets</th>
+                    <th>Date</th>
+                    <th style={{ textAlign: 'right' }}>{past ? 'When' : 'Remaining Days'}</th>
+                    <th style={{ textAlign: 'center' }}>Calendar</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((event, idx) => {
+                    const daysLeft = getDaysRemaining(event.date);
+                    let badgeColor = 'var(--text-muted)';
+                    let badgeBg = 'rgba(255,255,255,0.06)';
+                    let badgeBorder = 'rgba(255,255,255,0.12)';
+
+                    if (daysLeft < 0) {
+                      // past event: keep the neutral muted badge
+                    } else if (daysLeft === 0) {
+                      badgeColor = 'var(--positive)';
+                      badgeBg = 'rgba(16, 185, 129, 0.12)';
+                      badgeBorder = 'rgba(16, 185, 129, 0.25)';
+                    } else if (daysLeft <= 7) {
+                      badgeColor = 'var(--accent-amber)';
+                      badgeBg = 'rgba(245, 158, 11, 0.12)';
+                      badgeBorder = 'rgba(245, 158, 11, 0.25)';
+                    } else if (daysLeft <= 30) {
+                      badgeColor = 'var(--primary)';
+                      badgeBg = 'rgba(99, 102, 241, 0.12)';
+                      badgeBorder = 'rgba(99, 102, 241, 0.25)';
+                    }
+
+                    return (
+                      <tr key={idx} className="hover-row">
+                        <td style={{ fontWeight: 500, color: 'var(--text-main)', whiteSpace: 'normal' }}>
+                          {event.stock_name}
+                        </td>
+                        <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{event.stock_code}</td>
+                        <td title={event.purpose}><EventTypeBadge event={event} /></td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                            {event.baskets.map(b => (
+                              <span key={b} style={{
+                                fontSize: '0.72rem',
+                                padding: '2px 8px',
+                                background: 'rgba(255, 255, 255, 0.05)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                                borderRadius: '4px',
+                                color: 'var(--text-muted)'
+                              }}>
+                                {b}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td style={{ color: 'var(--text-main)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <Calendar size={14} style={{ color: 'var(--primary)', opacity: 0.8 }} />
+                            <span>{formatEventDate(event.date)}</span>
+                          </div>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            padding: '4px 10px',
+                            background: badgeBg,
+                            border: `1px solid ${badgeBorder}`,
+                            borderRadius: '12px',
+                            color: badgeColor
+                          }}>
+                            {daysLeft === 0 ? 'Today!' : daysLeft === 1 ? 'Tomorrow' : daysLeft === -1 ? 'Yesterday' : daysLeft < 0 ? `${-daysLeft} days ago` : `In ${daysLeft} days`}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'center' }}>
+                          {past ? <span style={{ color: 'var(--text-muted)' }}>—</span> : <a
+                            href={buildGoogleCalendarUrl(event)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Add to Google Calendar"
+                            style={{
+                              display: 'inline-flex', alignItems: 'center', gap: '5px',
+                              fontSize: '0.75rem', fontWeight: 600, textDecoration: 'none',
+                              padding: '4px 10px', borderRadius: '8px',
+                              background: 'var(--hover-overlay)', border: '1px solid var(--panel-border)',
+                              color: 'var(--primary)', whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <CalendarPlus size={13} /> Add
+                          </a>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+  );
+
   return (
     <div className="animate-slide-up" style={{ minHeight: '80vh' }}>
       
@@ -242,7 +354,7 @@ export default function ResultCalendar() {
             <div>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0 }}>
                 Earnings, board meetings and corporate actions (dividends, bonuses, splits, buybacks, demergers)
-                scheduled for active holdings present in your baskets.
+                scheduled for active holdings present in your baskets, plus those from the last 30 days.
               </p>
             </div>
 
@@ -297,111 +409,25 @@ export default function ResultCalendar() {
               <AlertCircle size={20} />
               <span>{error}</span>
             </div>
-          ) : filteredEvents.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '48px 0', color: 'var(--text-muted)' }}>
-              No upcoming results found for the selected filters.
-            </div>
           ) : (
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Stock Name</th>
-                    <th>Code</th>
-                    <th>Type</th>
-                    <th>Baskets</th>
-                    <th>Date</th>
-                    <th style={{ textAlign: 'right' }}>Remaining Days</th>
-                    <th style={{ textAlign: 'center' }}>Calendar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEvents.map((event, idx) => {
-                    const daysLeft = getDaysRemaining(event.date);
-                    let badgeColor = 'var(--text-muted)';
-                    let badgeBg = 'rgba(255,255,255,0.06)';
-                    let badgeBorder = 'rgba(255,255,255,0.12)';
-
-                    if (daysLeft === 0) {
-                      badgeColor = 'var(--positive)';
-                      badgeBg = 'rgba(16, 185, 129, 0.12)';
-                      badgeBorder = 'rgba(16, 185, 129, 0.25)';
-                    } else if (daysLeft <= 7) {
-                      badgeColor = 'var(--accent-amber)';
-                      badgeBg = 'rgba(245, 158, 11, 0.12)';
-                      badgeBorder = 'rgba(245, 158, 11, 0.25)';
-                    } else if (daysLeft <= 30) {
-                      badgeColor = 'var(--primary)';
-                      badgeBg = 'rgba(99, 102, 241, 0.12)';
-                      badgeBorder = 'rgba(99, 102, 241, 0.25)';
-                    }
-
-                    return (
-                      <tr key={idx} className="hover-row">
-                        <td style={{ fontWeight: 500, color: 'var(--text-main)', whiteSpace: 'normal' }}>
-                          {event.stock_name}
-                        </td>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{event.stock_code}</td>
-                        <td title={event.purpose}><EventTypeBadge event={event} /></td>
-                        <td>
-                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                            {event.baskets.map(b => (
-                              <span key={b} style={{
-                                fontSize: '0.72rem',
-                                padding: '2px 8px',
-                                background: 'rgba(255, 255, 255, 0.05)',
-                                border: '1px solid rgba(255, 255, 255, 0.08)',
-                                borderRadius: '4px',
-                                color: 'var(--text-muted)'
-                              }}>
-                                {b}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                        <td style={{ color: 'var(--text-main)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <Calendar size={14} style={{ color: 'var(--primary)', opacity: 0.8 }} />
-                            <span>{formatEventDate(event.date)}</span>
-                          </div>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <span style={{
-                            display: 'inline-block',
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            padding: '4px 10px',
-                            background: badgeBg,
-                            border: `1px solid ${badgeBorder}`,
-                            borderRadius: '12px',
-                            color: badgeColor
-                          }}>
-                            {daysLeft === 0 ? 'Today!' : daysLeft === 1 ? 'Tomorrow' : `In ${daysLeft} days`}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <a
-                            href={buildGoogleCalendarUrl(event)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Add to Google Calendar"
-                            style={{
-                              display: 'inline-flex', alignItems: 'center', gap: '5px',
-                              fontSize: '0.75rem', fontWeight: 600, textDecoration: 'none',
-                              padding: '4px 10px', borderRadius: '8px',
-                              background: 'var(--hover-overlay)', border: '1px solid var(--panel-border)',
-                              color: 'var(--primary)', whiteSpace: 'nowrap',
-                            }}
-                          >
-                            <CalendarPlus size={13} /> Add
-                          </a>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              {upcomingEvents.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '36px 0', color: 'var(--text-muted)' }}>
+                  No upcoming results or corporate actions announced yet for the selected filters.
+                  <div style={{ fontSize: '0.8rem', marginTop: '6px' }}>
+                    Dates appear here as soon as companies announce their board meetings on NSE.
+                  </div>
+                </div>
+              ) : renderTable(upcomingEvents, false)}
+              {recentEvents.length > 0 && (
+                <div style={{ marginTop: '8px' }}>
+                  <h3 style={{ margin: '0 0 12px', fontSize: '1rem', color: 'var(--text-main)' }}>
+                    Recent <span style={{ color: 'var(--text-muted)', fontWeight: 500, fontSize: '0.85rem' }}>(last 30 days)</span>
+                  </h3>
+                  {renderTable(recentEvents, true)}
+                </div>
+              )}
+            </>
           )}
 
         </div>

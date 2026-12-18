@@ -6,6 +6,7 @@ background thread (daily refresh), so it's imported back from there.
 """
 import asyncio
 import json
+import logging
 import os
 import re
 import time as _time
@@ -63,6 +64,32 @@ _RESULTS_TTL = 12 * 3600      # 12 hours -- normal cache lifetime for a successf
 _RESULTS_RETRY_TTL = 15 * 60  # 15 minutes -- short-lived cache when a source errored, so a
                               # transient NSE rate-limit/block self-heals quickly instead of
                               # leaving an empty result cached for the full 12h window
+_RECENT_DAYS = 30             # also keep events from the last 30 days, so the page shows
+                              # recently declared results/actions in quiet periods (the
+                              # frontend splits them into "Upcoming" and "Recent")
+
+
+def _past_cutoff_str() -> str:
+    from datetime import date, timedelta
+    return (date.today() - timedelta(days=_RECENT_DAYS)).isoformat()
+
+
+class _YFRateLimitWatcher(logging.Handler):
+    """yfinance logs a 429 "Too Many Requests" and returns an empty calendar
+    instead of raising, which used to look exactly like "no dates" -- and got
+    cached as a reliable result for 12h. This spots those log lines so the
+    refresh is marked unreliable and retried after _RESULTS_RETRY_TTL."""
+    def __init__(self):
+        super().__init__(level=logging.DEBUG)
+        self.hits = 0
+
+    def emit(self, record):
+        try:
+            msg = record.getMessage().lower()
+        except Exception:
+            return
+        if "429" in msg or "too many requests" in msg or "rate limit" in msg:
+            self.hits += 1
 
 def _load_results_cache() -> dict:
     try:
@@ -93,6 +120,7 @@ async def _refresh_results_calendar_data(db: Session) -> list:
     from datetime import date
     now = _time.time()
     today_str = date.today().isoformat()
+    past_cutoff = _past_cutoff_str()
 
     # Fetch active hidden stocks to exclude them
     hidden_objs = db.query(database.HiddenStock).all()
@@ -192,7 +220,7 @@ async def _refresh_results_calendar_data(db: Session) -> list:
                     except Exception:
                         continue
                 date_str = date_obj.strftime('%Y-%m-%d')
-                if date_str < today_str:
+                if date_str < past_cutoff:
                     continue
                 key = (code, date_str)
                 if key in seen_events:
@@ -211,49 +239,53 @@ async def _refresh_results_calendar_data(db: Session) -> list:
         print(f"[Results Calendar] NSE events fetch error: {nse_err}")
         any_source_failed = True
 
-    # ── Source 1b: NSE corporate actions via direct HTTP (if nsepython geo-blocked) ──
-    if not upcoming_events:
-        try:
-            import httpx as _hx, urllib.parse as _up
-            from datetime import date as _date, timedelta as _td
-            _today = _date.today()
-            _to    = (_today + _td(days=90)).strftime("%d-%m-%Y")
-            _from  = _today.strftime("%d-%m-%Y")
-            _hdrs  = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-                      "Referer": "https://www.nseindia.com/", "Accept": "*/*"}
-            async with _hx.AsyncClient(headers=_hdrs, timeout=10, follow_redirects=True) as _c:
-                await _c.get("https://www.nseindia.com/")
-                _r = await _c.get(
-                    f"https://www.nseindia.com/api/corporates-corporateActions"
-                    f"?index=equities&from_date={_from}&to_date={_to}&type=boardMeeting"
-                )
-            if _r.status_code != 200:
-                any_source_failed = True
-            else:
-                for item in _r.json():
-                    code = str(item.get("symbol","")).strip().upper()
-                    if code not in unique_codes:
-                        continue
-                    subj = str(item.get("subject","")).lower()
-                    if "result" not in subj and "quarterly" not in subj and "financial" not in subj:
-                        continue
-                    raw = str(item.get("exDate","") or item.get("bm_date","")).strip()
-                    try:
-                        ds = datetime.strptime(raw, "%d-%b-%Y").strftime("%Y-%m-%d")
-                    except Exception:
-                        continue
-                    if ds < today_str or (code, ds) in seen_events:
-                        continue
-                    seen_events.add((code, ds))
-                    upcoming_events.append({"stock_code": code, "stock_name": stocks_map[code]["name"],
-                                            "baskets": sorted(list(stocks_map[code]["baskets"])),
-                                            "date": ds, "purpose": "Financial Results", "type": "result"})
-        except Exception as _e:
-            print(f"[Results Calendar] NSE direct fetch error: {_e}")
+    # ── Source 1b: NSE board-meetings API, last 30 days + next 90 days ──────
+    # Always runs (not just as a fallback): it's the only NSE source that
+    # also lists results board meetings already held, which nse_events
+    # (upcoming only) can't, and it covers nse_events being geo-blocked.
+    try:
+        import httpx as _hx
+        from datetime import date as _date, timedelta as _td
+        _today = _date.today()
+        _to    = (_today + _td(days=90)).strftime("%d-%m-%Y")
+        _from  = (_today - _td(days=_RECENT_DAYS)).strftime("%d-%m-%Y")
+        _hdrs  = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+                  "Referer": "https://www.nseindia.com/", "Accept": "*/*"}
+        async with _hx.AsyncClient(headers=_hdrs, timeout=10, follow_redirects=True) as _c:
+            await _c.get("https://www.nseindia.com/")
+            _r = await _c.get(
+                f"https://www.nseindia.com/api/corporate-board-meetings"
+                f"?index=equities&from_date={_from}&to_date={_to}"
+            )
+        if _r.status_code != 200:
             any_source_failed = True
+        else:
+            for item in _r.json():
+                code = str(item.get("bm_symbol", "")).strip().upper()
+                if code not in unique_codes:
+                    continue
+                purpose = str(item.get("bm_purpose", "")).strip()
+                subj = (purpose + " " + str(item.get("bm_desc", ""))).lower()
+                if "result" not in subj and "quarterly" not in subj and "financial" not in subj:
+                    continue
+                raw = str(item.get("bm_date", "")).strip()
+                try:
+                    ds = datetime.strptime(raw, "%d-%b-%Y").strftime("%Y-%m-%d")
+                except Exception:
+                    continue
+                if ds < past_cutoff or (code, ds) in seen_events:
+                    continue
+                seen_events.add((code, ds))
+                upcoming_events.append({"stock_code": code, "stock_name": stocks_map[code]["name"],
+                                        "baskets": sorted(list(stocks_map[code]["baskets"])),
+                                        "date": ds, "purpose": "Financial Results", "type": "result"})
+    except Exception as _e:
+        print(f"[Results Calendar] NSE board-meetings fetch error: {_e}")
+        any_source_failed = True
 
     # ── Source 2: yfinance calendar — covers large caps NSE may not list yet ──
-    remaining_codes = [c for c in unique_codes if not any(e['stock_code'] == c for e in upcoming_events)]
+    have_upcoming = {e['stock_code'] for e in upcoming_events if e['type'] == 'result' and e['date'] >= today_str}
+    remaining_codes = [c for c in unique_codes if c not in have_upcoming]
 
     def _fetch_earnings_yf(code):
         try:
@@ -271,13 +303,24 @@ async def _refresh_results_calendar_data(db: Session) -> list:
                         else:
                             iso_dates.append(str(d)[:10])
                     return code, iso_dates
-        except Exception:
-            pass
+        except Exception as _yf_err:
+            m = str(_yf_err).lower()
+            if "429" in m or "too many requests" in m or "rate limit" in m:
+                _yf_watch.hits += 1
         return code, None
 
     loop = asyncio.get_running_loop()
-    yf_tasks = [loop.run_in_executor(_io_pool, _fetch_earnings_yf, code) for code in remaining_codes]
-    yf_results = await asyncio.gather(*yf_tasks)
+    _yf_watch = _YFRateLimitWatcher()
+    _yf_logger = logging.getLogger("yfinance")
+    _yf_logger.addHandler(_yf_watch)
+    try:
+        yf_tasks = [loop.run_in_executor(_io_pool, _fetch_earnings_yf, code) for code in remaining_codes]
+        yf_results = await asyncio.gather(*yf_tasks)
+    finally:
+        _yf_logger.removeHandler(_yf_watch)
+    if _yf_watch.hits:
+        print(f"[Results Calendar] Yahoo Finance rate-limited ({_yf_watch.hits} refusals) -- will retry in {_RESULTS_RETRY_TTL // 60} min")
+        any_source_failed = True
 
     for code, dates in yf_results:
         if not dates:
@@ -307,7 +350,7 @@ async def _refresh_results_calendar_data(db: Session) -> list:
         from datetime import date as _date, timedelta as _td
         _today = _date.today()
         _to    = (_today + _td(days=90)).strftime("%d-%m-%Y")
-        _from  = _today.strftime("%d-%m-%Y")
+        _from  = (_today - _td(days=_RECENT_DAYS)).strftime("%d-%m-%Y")
         _hdrs  = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
                   "Referer": "https://www.nseindia.com/", "Accept": "*/*"}
         seen_ca_events = set()  # (code, date, subject) dedup -- a stock can have >1 action on/near the same date
@@ -330,7 +373,7 @@ async def _refresh_results_calendar_data(db: Session) -> list:
                     ds = datetime.strptime(raw, "%d-%b-%Y").strftime("%Y-%m-%d")
                 except Exception:
                     continue
-                if ds < today_str:
+                if ds < past_cutoff:
                     continue
                 ca_key = (code, ds, subject)
                 if ca_key in seen_ca_events:
@@ -408,9 +451,10 @@ async def get_results_calendar(db: Session = Depends(get_db)):
         except Exception:
             pass
 
+        past_cutoff = _past_cutoff_str()
         upcoming = []
         for e in cached['data']:
-            if e['date'] < today_str:
+            if e['date'] < past_cutoff:
                 continue
             active_baskets = []
             for b in e['baskets']:
