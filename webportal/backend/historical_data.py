@@ -230,6 +230,17 @@ async def smallcase_rebalance_report(basket: str, request: Request):
     return await smallcase_login.fetch_rebalance_report(basket, auth_header=request.headers.get("Authorization"))
 
 
+@router.get("/api/admin/smallcase-timeline/{basket}")
+async def smallcase_timeline(basket: str, request: Request):
+    """Admin-only, read-only: using the saved smallcase session, download the
+    basket's full 'rebalance timeline' .xlsx (every rebalance since inception,
+    full composition at each) base64-encoded. Used to audit/rebuild the
+    buy/sell event logs against smallcase's own record."""
+    _require_admin(request)
+    import smallcase_login
+    return await smallcase_login.fetch_timeline_xlsx(basket, auth_header=request.headers.get("Authorization"))
+
+
 @router.get("/api/admin/competitor-list")
 async def competitor_list(request: Request):
     """Read-only, open to any logged-in user (per the webportal's "non-admins

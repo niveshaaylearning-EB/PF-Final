@@ -667,6 +667,47 @@ async def _fetch_rebalance_report_locked(basket: str) -> dict:
     return {"ok": True, "date": date_str, "pdf_base64": base64.b64encode(raw).decode("ascii")}
 
 
+async def _fetch_timeline_xlsx_locked(basket: str) -> dict:
+    """Download smallcase's 'Download rebalance timeline' .xlsx for one of our
+    own baskets: a 'Historical Constituents' sheet with the FULL stock list and
+    weights at every rebalance since inception. Only shown when logged in
+    ("Login to view timeline" otherwise). Read-only -- nothing is applied."""
+    if basket not in BASKET_SMALLCASE_MAP:
+        return {"ok": False, "error": f"Unknown basket: {basket}"}
+    page = await _ensure_page()
+    if not await _is_logged_in():
+        return {"ok": False, "error": "Not logged in to smallcase -- use the login button first."}
+    scid = BASKET_SMALLCASE_MAP[basket]["scid"]
+    await page.goto(f"https://www.smallcase.com/smallcase/x-{scid}/constituents", wait_until="load", timeout=30000)
+    await page.wait_for_timeout(2500)
+    btn = page.locator("[aria-label='Download rebalance timeline'], [title='Download rebalance timeline']").first
+    if await btn.count() == 0:
+        return {"ok": False, "error": "Could not find the 'Download rebalance timeline' button."}
+    tmp_path = Path(__file__).parent / f"_tmp_timeline_{scid}.xlsx"
+    try:
+        async with page.expect_download(timeout=30000) as dl_info:
+            await btn.click()
+        download = await dl_info.value
+        await download.save_as(str(tmp_path))
+        raw = tmp_path.read_bytes()
+    finally:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+    import base64
+    return {"ok": True, "basket": basket, "scid": scid,
+            "filename": f"{scid}_Timeline.xlsx",
+            "xlsx_base64": base64.b64encode(raw).decode("ascii")}
+
+
+async def fetch_timeline_xlsx(basket: str, auth_header: str | None = None) -> dict:
+    if _should_proxy():
+        return await _proxy("GET", f"/smallcase-timeline/{basket}", auth_header=auth_header, timeout=120)
+    async with _lock:
+        return await _fetch_timeline_xlsx_locked(basket)
+
+
 async def fetch_rebalance_report(basket: str, auth_header: str | None = None) -> dict:
     if _should_proxy():
         return await _proxy("POST", f"/smallcase-rebalance-report/{basket}", auth_header=auth_header, timeout=120)
