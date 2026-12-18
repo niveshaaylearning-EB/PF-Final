@@ -909,6 +909,9 @@ app.include_router(_result_updates_router)
 from routers.dashboard_assistant import router as _dashboard_assistant_router
 app.include_router(_dashboard_assistant_router)
 
+from routers.parrva import router as _parrva_router
+app.include_router(_parrva_router)
+
 # ── Actual Portfolio proxy — moved to routers/actual_portfolio_bridge.py ─────
 
 class AllowedEmailBody(BaseModel):

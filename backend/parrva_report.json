@@ -1,0 +1,398 @@
+{
+  "asOn": "2026-12-18",
+  "intermediary": {
+    "name": "NIVESHAAY INVESTMENT ADVISORS PRIVATE LIMITED",
+    "sebiRegistration": "INH000027830",
+    "enrolmentNo": "RA100401",
+    "type": "Research Analyst"
+  },
+  "portfolios": [
+    {
+      "strategy": "Green Energy Theme",
+      "basket": "Green Energy",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 23,
+      "rebalances": 7,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 5.83,
+          "3M": 2.3,
+          "SI": 11.68
+        },
+        "maxDrawdown": {
+          "1M": -14.63,
+          "3M": -14.63,
+          "SI": -14.63
+        },
+        "stdDev": {
+          "1M": 5.2,
+          "3M": 13.26,
+          "SI": 15.01
+        },
+        "sharpe": {
+          "1M": 1.01,
+          "3M": 0.04,
+          "SI": 0.6
+        },
+        "recoveryDays": {
+          "1M": 47,
+          "3M": 47,
+          "SI": 47
+        }
+      },
+      "high52w": {
+        "value": 114.77,
+        "date": "2026-12-08"
+      },
+      "low52w": {
+        "value": 97.62,
+        "date": "2026-10-23"
+      }
+    },
+    {
+      "strategy": "Mid and Small Cap Focused Portfolio Fundamental",
+      "basket": "Mid & Small Cap",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 26,
+      "rebalances": 7,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 4.06,
+          "3M": 6.42,
+          "SI": 25.52
+        },
+        "maxDrawdown": {
+          "1M": -14.43,
+          "3M": -14.43,
+          "SI": -14.43
+        },
+        "stdDev": {
+          "1M": 5.24,
+          "3M": 14.08,
+          "SI": 16.25
+        },
+        "sharpe": {
+          "1M": 0.66,
+          "3M": 0.33,
+          "SI": 1.4
+        },
+        "recoveryDays": {
+          "1M": 47,
+          "3M": 47,
+          "SI": 47
+        }
+      },
+      "high52w": {
+        "value": 129.9,
+        "date": "2026-12-08"
+      },
+      "low52w": {
+        "value": 99.07,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "Niveshaay IPO Basket Fundamental",
+      "basket": "IPO Basket",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 22,
+      "rebalances": 5,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 7.3,
+          "3M": 11.24,
+          "SI": 24.34
+        },
+        "maxDrawdown": {
+          "1M": -11.54,
+          "3M": -11.54,
+          "SI": -11.54
+        },
+        "stdDev": {
+          "1M": 4.76,
+          "3M": 12.58,
+          "SI": 14.21
+        },
+        "sharpe": {
+          "1M": 1.41,
+          "3M": 0.75,
+          "SI": 1.52
+        },
+        "recoveryDays": {
+          "1M": 42,
+          "3M": 42,
+          "SI": 42
+        }
+      },
+      "high52w": {
+        "value": 125.74,
+        "date": "2026-12-09"
+      },
+      "low52w": {
+        "value": 98.92,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "Trends Trilogy Fundamental",
+      "basket": "Trends Triology",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 21,
+      "rebalances": 6,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": -1.96,
+          "3M": -0.76,
+          "SI": 17.02
+        },
+        "maxDrawdown": {
+          "1M": -12.69,
+          "3M": -12.69,
+          "SI": -12.69
+        },
+        "stdDev": {
+          "1M": 5.15,
+          "3M": 13.34,
+          "SI": 16.01
+        },
+        "sharpe": {
+          "1M": -0.49,
+          "3M": -0.18,
+          "SI": 0.89
+        },
+        "recoveryDays": {
+          "1M": 9,
+          "3M": 9,
+          "SI": 8
+        }
+      },
+      "high52w": {
+        "value": 126.69,
+        "date": "2026-10-07"
+      },
+      "low52w": {
+        "value": 98.79,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "Niveshaay TechStack Theme",
+      "basket": "Techstack",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 24,
+      "rebalances": 4,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 4.16,
+          "3M": 0.16,
+          "SI": 13.72
+        },
+        "maxDrawdown": {
+          "1M": -13.48,
+          "3M": -13.48,
+          "SI": -13.48
+        },
+        "stdDev": {
+          "1M": 5.14,
+          "3M": 13.62,
+          "SI": 16.01
+        },
+        "sharpe": {
+          "1M": 0.69,
+          "3M": -0.11,
+          "SI": 0.69
+        },
+        "recoveryDays": {
+          "1M": 8,
+          "3M": 8,
+          "SI": 9
+        }
+      },
+      "high52w": {
+        "value": 122.19,
+        "date": "2026-10-07"
+      },
+      "low52w": {
+        "value": 99.25,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "Make in India Theme",
+      "basket": "Make in India",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 21,
+      "rebalances": 4,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 3.7,
+          "3M": 0.32,
+          "SI": 22.0
+        },
+        "maxDrawdown": {
+          "1M": -15.78,
+          "3M": -15.78,
+          "SI": -15.78
+        },
+        "stdDev": {
+          "1M": 5.14,
+          "3M": 14.22,
+          "SI": 17.02
+        },
+        "sharpe": {
+          "1M": 0.6,
+          "3M": -0.09,
+          "SI": 1.13
+        },
+        "recoveryDays": {
+          "1M": 9,
+          "3M": 9,
+          "SI": 4
+        }
+      },
+      "high52w": {
+        "value": 130.53,
+        "date": "2026-10-06"
+      },
+      "low52w": {
+        "value": 99.56,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "Niveshaay Consumer Trends Portfolio Theme",
+      "basket": "Consumer Trends",
+      "assetClass": "Equity",
+      "inception": "2026-07-28",
+      "stocks": 20,
+      "rebalances": 9,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 1.4,
+          "3M": 5.02,
+          "SI": 17.09
+        },
+        "maxDrawdown": {
+          "1M": -12.64,
+          "3M": -12.64,
+          "SI": -12.64
+        },
+        "stdDev": {
+          "1M": 4.2,
+          "3M": 11.59,
+          "SI": 13.7
+        },
+        "sharpe": {
+          "1M": 0.19,
+          "3M": 0.28,
+          "SI": 1.05
+        },
+        "recoveryDays": {
+          "1M": 46,
+          "3M": 46,
+          "SI": 46
+        }
+      },
+      "high52w": {
+        "value": 119.18,
+        "date": "2026-12-09"
+      },
+      "low52w": {
+        "value": 99.23,
+        "date": "2026-07-30"
+      }
+    },
+    {
+      "strategy": "shreyansBasket",
+      "basket": null,
+      "assetClass": "EQ",
+      "inception": "2026-09-04",
+      "stocks": 2,
+      "rebalances": null,
+      "periods": [
+        "1M",
+        "3M",
+        "SI"
+      ],
+      "metrics": {
+        "return": {
+          "1M": 7.57,
+          "3M": 23.49,
+          "SI": 24.12
+        },
+        "maxDrawdown": {
+          "1M": -8.9,
+          "3M": -8.9,
+          "SI": -8.9
+        },
+        "stdDev": {
+          "1M": 8.53,
+          "3M": 17.25,
+          "SI": 17.81
+        },
+        "sharpe": {
+          "1M": 0.82,
+          "3M": 1.26,
+          "SI": 1.24
+        },
+        "recoveryDays": {
+          "1M": 5,
+          "3M": 5,
+          "SI": 5
+        }
+      },
+      "high52w": {
+        "value": 129.4,
+        "date": "2026-12-09"
+      },
+      "low52w": {
+        "value": 93.86,
+        "date": "2026-10-23"
+      }
+    }
+  ],
+  "uploadedAt": "2026-12-18T00:00:00+00:00",
+  "uploadedBy": null,
+  "fileName": "Report_ALL_100401_RA_20261218_121922.pdf"
+}

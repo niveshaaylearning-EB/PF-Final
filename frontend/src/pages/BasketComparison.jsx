@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BarChart2 } from 'lucide-react';
+import ParrvaVerifiedView from '../components/ParrvaVerifiedView.jsx';
 
 import { API_BASE } from '../config.js';
 const PERIODS = ['1M', '3M', '6M', '1Y', '3Y', '5Y'];
@@ -24,7 +25,14 @@ function formatInception(dateStr) {
 
 export default function BasketComparison() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // 'smallcase' = our own index returns; 'parrva' = CareEdge PaRRVA verified report
+  const source = searchParams.get('source') === 'parrva' ? 'parrva' : 'smallcase';
+  const setSource = s => {
+    const next = new URLSearchParams(searchParams);
+    if (s === 'parrva') next.set('source', 'parrva'); else next.delete('source');
+    setSearchParams(next, { replace: true });
+  };
   const globalPeriod = searchParams.get('period') || '1M';
   const activePeriod = ['1M', '3M', '6M', '1Y', '3Y', '5Y'].includes(globalPeriod) ? globalPeriod : '1M';
 
@@ -38,10 +46,67 @@ export default function BasketComparison() {
       .catch(() => setLoading(false));
   }, []);
 
+  const sourceTabs = (
+    <div style={{ display: 'inline-flex', padding: '4px', gap: '4px', borderRadius: '12px', background: 'rgba(127,127,127,0.10)', marginBottom: '20px' }}>
+      {[['smallcase', 'Smallcase Returns'], ['parrva', 'PaRRVA Verified Returns']].map(([k, label]) => (
+        <button
+          key={k}
+          className={`btn ${source === k ? 'btn-primary' : 'btn-secondary'}`}
+          style={{ padding: '7px 16px', fontSize: '0.84rem', border: source === k ? undefined : 'none', background: source === k ? undefined : 'transparent' }}
+          onClick={() => setSource(k)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const header = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '18px' }}>
+      <button className="btn btn-secondary" onClick={() => navigate('/')} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <ArrowLeft size={16} /> Back
+      </button>
+      <div>
+        <h2 style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <BarChart2 color="var(--primary)" /> Multi-Basket Comparison
+        </h2>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>
+          Side-by-side historical performance across all NIA baskets
+        </p>
+      </div>
+      {source === 'smallcase' && (
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
+          {['net', 'cagr'].map(v => (
+            <button
+              key={v}
+              className={`btn ${viewType === v ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ padding: '6px 14px', fontSize: '0.82rem' }}
+              onClick={() => setViewType(v)}
+            >
+              {v === 'net' ? 'Net Return' : 'CAGR'}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  if (source === 'parrva') return (
+    <div className="animate-slide-up">
+      {header}
+      {sourceTabs}
+      <ParrvaVerifiedView />
+    </div>
+  );
+
   if (loading) return (
-    <div style={{ textAlign: 'center', marginTop: '4rem' }}>
-      <h3 className="text-gradient">Loading Basket Comparison…</h3>
-      <p style={{ color: 'var(--text-muted)', marginTop: '8px', fontSize: '0.85rem' }}>This may take 15–30 seconds on first load.</p>
+    <div className="animate-slide-up">
+      {header}
+      {sourceTabs}
+      <div style={{ textAlign: 'center', marginTop: '3rem' }}>
+        <h3 className="text-gradient">Loading Basket Comparison…</h3>
+        <p style={{ color: 'var(--text-muted)', marginTop: '8px', fontSize: '0.85rem' }}>This may take 15–30 seconds on first load.</p>
+      </div>
     </div>
   );
 
@@ -85,31 +150,8 @@ export default function BasketComparison() {
 
   return (
     <div className="animate-slide-up">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px' }}>
-        <button className="btn btn-secondary" onClick={() => navigate('/')} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <ArrowLeft size={16} /> Back
-        </button>
-        <div>
-          <h2 style={{ marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <BarChart2 color="var(--primary)" /> Multi-Basket Comparison
-          </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: 0 }}>
-            Side-by-side historical performance across all NIA baskets
-          </p>
-        </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
-          {['net', 'cagr'].map(v => (
-            <button
-              key={v}
-              className={`btn ${viewType === v ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ padding: '6px 14px', fontSize: '0.82rem' }}
-              onClick={() => setViewType(v)}
-            >
-              {v === 'net' ? 'Net Return' : 'CAGR'}
-            </button>
-          ))}
-        </div>
-      </div>
+      {header}
+      {sourceTabs}
 
       {/* Summary cards */}
       {featured.length > 0 && (
