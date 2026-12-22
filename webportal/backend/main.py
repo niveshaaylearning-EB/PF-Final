@@ -184,16 +184,20 @@ async def _smallcase_rebalance_check_loop():
             from portfolio_report import _fetch_and_parse_smallcase_report, _build_preview
             from persistence import _load_rebalance_history, _load_pending_rebalance_reports, _save_pending_rebalance_reports
 
-            if not await smallcase_login.login_status():
-                print("[BG] smallcase daily check skipped -- not logged in (session expired or never started).")
-            else:
-                print("[BG] Running daily smallcase fetch (index/benchmark values)...")
-                try:
-                    values_result = await smallcase_login.fetch_daily_values()
-                    print(f"[BG] smallcase daily values fetch finished: {values_result}")
-                except Exception as values_err:
-                    print(f"[BG] Error in smallcase daily values fetch: {values_err}")
+            # Index/benchmark values come from smallcase's PUBLIC graph API (no
+            # login needed since 2026-12-16), so they run every day regardless
+            # of the smallcase session. Gating them behind login_status() let an
+            # expired session silently stop historical_index.json at 16 Dec 2026.
+            print("[BG] Running daily smallcase fetch (index/benchmark values)...")
+            try:
+                values_result = await smallcase_login.fetch_daily_values()
+                print(f"[BG] smallcase daily values fetch finished: {values_result}")
+            except Exception as values_err:
+                print(f"[BG] Error in smallcase daily values fetch: {values_err}")
 
+            if not await smallcase_login.login_status():
+                print("[BG] smallcase rebalance check skipped -- not logged in (session expired or never started).")
+            else:
                 print("[BG] Running daily smallcase rebalance check...")
                 rh = _load_rebalance_history()
                 pending = _load_pending_rebalance_reports()

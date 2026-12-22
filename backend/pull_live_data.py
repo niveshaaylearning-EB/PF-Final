@@ -59,11 +59,13 @@ BLOB_FILES = {
     "whatsapp_recipients":       BACKEND / "whatsapp_recipients.json",
     "anthropic_usage":           BACKEND / "anthropic_usage.json",
     "historic_cache":            BACKEND / "historic_cache.json",
+    "parrva_report":             BACKEND / "parrva_report.json",
 }
 
 UPLOAD_DIRS = {
     "result_update_raw_docs": BACKEND / "result_update_raw_docs",
     "result_update_images":   BACKEND / "result_update_images",
+    "parrva_reports":         BACKEND / "parrva_reports",
 }
 
 

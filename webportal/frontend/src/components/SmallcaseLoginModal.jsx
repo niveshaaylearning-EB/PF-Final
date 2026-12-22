@@ -178,10 +178,16 @@ export default function SmallcaseLoginModal({ onClose }) {
         )}
 
         {step === 'done' && (
-          <>
-            <p style={{ fontSize: '0.9rem', color: '#6ee7b7', marginTop: 0 }}>✓ Logged in to smallcase.</p>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              You can now pull the latest daily values directly.
+          <p style={{ fontSize: '0.9rem', color: '#6ee7b7', marginTop: 0 }}>✓ Logged in to smallcase.</p>
+        )}
+
+        {/* Daily index values come from smallcase's public graph API, so this
+            works with or without the smallcase login above (only the
+            rebalance-report fetch needs that login). */}
+        {step !== 'checking' && (
+          <div style={step === 'done' ? undefined : { marginTop: '1.25rem', paddingTop: '1.1rem', borderTop: '1px solid var(--border-color)' }}>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: 0 }}>
+              Pull the latest daily index values for every basket. No smallcase login needed for this.
             </p>
             <button
               onClick={handleFetchNow}
@@ -203,7 +209,7 @@ export default function SmallcaseLoginModal({ onClose }) {
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
         {error && (
