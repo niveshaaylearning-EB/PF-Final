@@ -31,6 +31,7 @@ import { BASKET_OPTIONS } from './Header.jsx';
 import CompetitorLoginModal from './CompetitorLoginModal.jsx';
 import { computeTenureReturn, findClosestPoint } from '../utils/tenureReturn.js';
 import { getTheme, THEME_SYNC_TYPE } from '../utils/theme.js';
+import { uiSkinOn, V2_COMP_PALETTES, V2_OURS, V2_THEIRS } from '../utils/uiSkin.js'; // [v2]
 
 // Niveshaay brand palette (brandbook.pdf) -- applied to this page only, per
 // explicit request. Real brand fonts LT Serif/OV Soge aren't available as
@@ -48,8 +49,8 @@ export const BRAND_GOLD_TEXT = '#8a6c1f'; // readable-on-cream variant of gold, 
 export const FONT_HEADING = "'Noto Serif', serif";
 export const FONT_BODY = "'Poppins', sans-serif";
 
-export const OURS_COLOR = BRAND_GREEN;
-export const THEIRS_COLOR = BRAND_GOLD_TEXT;
+export const OURS_COLOR = uiSkinOn() ? V2_OURS : BRAND_GREEN; // [v2]
+export const THEIRS_COLOR = uiSkinOn() ? V2_THEIRS : BRAND_GOLD_TEXT; // [v2]
 export const POS = '#22c55e';
 export const NEG = '#ef4444';
 // Stock Timing Insights: a shared addition more than this many days apart
@@ -91,7 +92,7 @@ function useAppTheme() {
 }
 export function usePalette() {
   const theme = useAppTheme();
-  return PALETTES[theme === 'light' ? 'light' : 'dark'];
+  return (uiSkinOn() ? V2_COMP_PALETTES : PALETTES)[theme === 'light' ? 'light' : 'dark']; // [v2]
 }
 
 function computeSinceInception(data) {

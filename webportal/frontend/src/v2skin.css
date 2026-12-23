@@ -1,0 +1,115 @@
+/* [v2] "New look" skin for the Actual Portfolio / Competitor pages.
+   Applies only when <html> has class "v2" (the page was opened from the new
+   look with ?ui=v2; see utils/uiSkin.js). Pure styling: every component,
+   number and admin action underneath is the original code, unchanged.
+   Palette and shapes follow the "ajay portfolio" dashboard (app.css). */
+
+html.v2{
+  --v2font: Inter, "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --v2shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 18px rgba(0,0,0,.04);
+  --v2line2: #F0F0F3; --v2ink3: #86868B; --v2accent2: #3157D5; --v2accentbg: #EEF2FD; --v2posbg: #E6F4EC; --v2negbg: #FBE9E7;
+}
+html.v2[data-theme="light"]{
+  --bg-dark:#F5F5F7; --card-bg:#FFFFFF; --border-color:#E5E5EA; --text-primary:#1D1D1F; --text-secondary:#515154;
+  --accent-blue:#1F3A8A; --accent-green:#1A7F4B; --accent-red:#C8372D; --glass-blur:none; --hover-bg:#F0F0F3;
+  --th-bg:#FFFFFF; --row-border-hover:#E5E5EA; --summary-row-bg:#FAFAFC; --sticky-col-hover-bg:#FFFFFF;
+  --tooltip-bg:#FFFFFF; --tooltip-border:#E5E5EA; --modal-bg:#FFFFFF; --shadow-color:rgba(0,0,0,.06);
+  --icard-bg:#FFFFFF; --icard-border:#E5E5EA; --icard-border-hover:#C9CEDD; --icard-badge-bg:#F0F0F3; --icard-divider:#F0F0F3;
+  --input-bg:#FFFFFF; --panel-border-hover:#86868B; --modal-overlay-bg:rgba(10,12,20,.36); --negative-bg:#FBE9E7;
+}
+html.v2[data-theme="dark"], html.v2:not([data-theme]){
+  --bg-dark:#0E0F12; --card-bg:#17181C; --border-color:#2A2B31; --text-primary:#F2F2F5; --text-secondary:#C1C1C8;
+  --accent-blue:#8FA8FF; --accent-green:#4CC38A; --accent-red:#FF7C70; --glass-blur:none; --hover-bg:#212227;
+  --th-bg:#17181C; --row-border-hover:#2A2B31; --summary-row-bg:#1B1C21; --sticky-col-hover-bg:#17181C;
+  --tooltip-bg:#17181C; --tooltip-border:#2A2B31; --modal-bg:#17181C; --shadow-color:rgba(0,0,0,.3);
+  --icard-bg:#17181C; --icard-border:#2A2B31; --icard-border-hover:#3A3B42; --icard-badge-bg:#212227; --icard-divider:#212227;
+  --input-bg:#17181C; --panel-border-hover:#8A8A93; --modal-overlay-bg:rgba(0,0,0,.55); --negative-bg:#331815;
+  --v2shadow:none; --v2line2:#212227; --v2ink3:#8A8A93; --v2accent2:#A9BCFF; --v2accentbg:#1D2440; --v2posbg:#12291E; --v2negbg:#331815;
+}
+
+/* type + surface: Inter, flat background, no glass blur (icons keep their own font) */
+html.v2 body{background:var(--bg-dark);background-image:none;padding:22px 26px 60px;font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased}
+html.v2 *:not(i):not([class*="fa-"]){font-family:var(--v2font)}
+html.v2 *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.v2 .dashboard-container{max-width:1500px;margin:0}
+
+/* page header: title in solid ink, controls as plain v2 buttons */
+html.v2 header,html.v2 .db-header{border-bottom:1px solid var(--border-color);padding-bottom:14px;margin-bottom:16px}
+html.v2 .header-title h1,html.v2 .db-title,html.v2 .bp-page-title{background:none;-webkit-text-fill-color:currentColor;color:var(--text-primary);font-size:28px;font-weight:700;letter-spacing:-.025em}
+html.v2 .db-subtitle{color:var(--v2ink3);font-size:13px;font-weight:400}
+html.v2 .db-perf-badge{background:var(--v2accentbg);color:var(--accent-blue);border:0;border-radius:8px;font-size:13px;font-weight:600}
+html.v2 .date-display{background:var(--card-bg);border:1px solid var(--border-color);border-radius:9px;padding:6px 12px;font-size:13px;box-shadow:none}
+
+/* buttons -> ajay .btn */
+html.v2 :is(.btn,.btn-secondary,.undo-btn,.db-actions-btn,.back-btn,.tab-btn,.cr-calc-btn,.bp-save-btn,.bp-add-stock-btn,.buy-price-btn,.ohlc-toggle-btn,.stock-info-btn,.row-action-btn,.cross-basket-go){
+  background:var(--card-bg);border:1px solid var(--border-color);color:var(--text-primary);border-radius:9px;
+  padding:6px 12px;font-size:13px;font-weight:500;box-shadow:none;transform:none}
+html.v2 :is(.btn,.btn-secondary,.undo-btn,.db-actions-btn,.back-btn,.cr-calc-btn,.bp-add-stock-btn,.buy-price-btn,.ohlc-toggle-btn,.stock-info-btn,.row-action-btn,.cross-basket-go):hover:not(:disabled){
+  border-color:var(--panel-border-hover);background:var(--card-bg)}
+html.v2 .db-actions-btn i:first-child{color:var(--text-secondary)}
+html.v2 :is(.bp-save-btn,.cr-calc-btn--inception){background:var(--accent-blue);border-color:var(--accent-blue);color:#fff}
+html.v2[data-theme="dark"] :is(.bp-save-btn,.cr-calc-btn--inception){color:#0E0F12}
+/* the purple gradient buttons written inline in a few modals */
+html.v2 [style*="#7c3aed"]{background:var(--accent-blue)!important;box-shadow:none!important}
+html.v2[data-theme="dark"] [style*="#7c3aed"]{color:#0E0F12!important}
+html.v2 .db-actions-menu{background:var(--card-bg);border:1px solid var(--border-color);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.14)}
+html.v2 .db-action-item:hover{background:var(--hover-bg)}
+
+/* inputs + selects */
+html.v2 :is(.search-input,.db-basket-select,.pl-select,.cr-date-input,.wl-search,.bp-edit-input,.input-group input,.input-group select,select,input[type="text"],input[type="number"],input[type="date"],textarea){
+  background-color:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;color:var(--text-primary);font-size:13px}
+html.v2 :is(.search-input,.db-basket-select,.pl-select,.cr-date-input,.wl-search,input,select,textarea):focus{border-color:var(--v2accent2);box-shadow:0 0 0 3px var(--v2accentbg);outline:none}
+
+/* tabs -> underline sub-navigation */
+html.v2 .dv-tabs{gap:4px;border-bottom:1px solid var(--border-color);margin-bottom:16px;flex-wrap:wrap}
+html.v2 .dv-tab{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:9px 12px;font-size:13.5px;color:var(--text-secondary);margin-bottom:-1px}
+html.v2 .dv-tab.active{background:none;border-bottom-color:var(--accent-blue);color:var(--text-primary);font-weight:600}
+html.v2 .dv-tab:hover:not(.active){background:none;color:var(--text-primary);border-bottom-color:var(--border-color)}
+html.v2 .dv-tab i{color:var(--v2ink3)} html.v2 .dv-tab.active i{color:var(--accent-blue)}
+html.v2 .dv-tab-badge{background:var(--v2accentbg);color:var(--accent-blue)}
+html.v2 .tab-switcher{background:var(--card-bg);border:1px solid var(--border-color);border-radius:9px;padding:2px}
+html.v2 .tab-switcher .tab-btn{border:0;padding:3px 10px;border-radius:7px;font-size:12.5px;color:var(--text-secondary)}
+html.v2 .tab-switcher .tab-btn.active{background:var(--v2line2);color:var(--text-primary);font-weight:600;box-shadow:0 0 0 1px var(--border-color)}
+
+/* cards + panels -> ajay .kpi / .panel */
+html.v2 :is(.kpi-card,.kpi-card-new,.icard,.table-section,.wl-kpi,.dv-panel,.cross-basket-panel,.cf-list){
+  background:var(--card-bg);border:1px solid var(--border-color);border-radius:14px;box-shadow:var(--v2shadow);transform:none}
+html.v2 :is(.kpi-card,.kpi-card-new,.icard):hover{transform:none;border-color:var(--border-color)}
+html.v2 :is(.kpi-card-new,.kpi-card){padding:14px 16px}
+html.v2 :is(.kpi-card-label,.wl-kpi-label){font-size:12px;font-weight:400;color:var(--v2ink3);text-transform:none;letter-spacing:0}
+html.v2 :is(.kpi-card-value,.kpi-value,.wl-kpi-value){font-size:25px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+
+/* tables -> ajay table.t */
+html.v2 table th{background:var(--card-bg);color:var(--v2ink3);font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;border-bottom:1px solid var(--border-color)}
+html.v2 table td{border-bottom:1px solid var(--v2line2);font-size:13px;font-variant-numeric:tabular-nums}
+html.v2 table tr:hover td{background:color-mix(in srgb,var(--v2line2) 60%,transparent)}
+html.v2 :is(.summary-row,.pt-summary-row) td{font-weight:650;border-top:1px solid var(--border-color)}
+
+/* modals */
+html.v2 :is(.whatif-modal,.wl-detail-modal,.bp-modal,.modal-content){background:var(--card-bg);border:1px solid var(--border-color);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
+
+/* positive / negative chips */
+html.v2 .positive{color:var(--accent-green)} html.v2 .negative{color:var(--accent-red)}
+
+/* editable cells inside tables (allocation, buy price, NSE code): borderless until hovered/focused, like ajay's cell inputs */
+html.v2 table td :is(input,select){background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+html.v2 table td :is(input,select):hover{border-color:var(--border-color)!important}
+html.v2 table td :is(input,select):focus{background:var(--card-bg)!important;border-color:var(--v2accent2)!important;box-shadow:0 0 0 3px var(--v2accentbg)!important}
+
+/* Competitor Analysis + Multi-Compare: their olive header/sidebar colours are written inline,
+   so they're matched by value here (palette itself comes from uiSkin.js V2_COMP_PALETTES). */
+html.v2 :is([style*="rgb(46, 58, 38)"],[style*="#2E3A26"]){background:var(--card-bg)!important;color:var(--text-primary)!important;border-bottom:1px solid var(--border-color)}
+html.v2 div[style*="width: 180px"]:is([style*="rgb(46, 58, 38)"],[style*="#2E3A26"]){border-bottom:0;border-right:1px solid var(--border-color);padding:10px 8px!important}
+html.v2 :is([style*="rgb(233, 190, 95)"],[style*="#E9BE5F"]){color:var(--text-primary)!important;letter-spacing:-.01em!important}
+html.v2 :is([style*="rgb(205, 191, 138)"],[style*="rgb(154, 168, 138)"],[style*="#cdbf8a"],[style*="#9aa88a"]){color:var(--v2ink3)!important}
+html.v2 :is(select,a)[style*="rgb(58, 74, 48)"],html.v2 :is(select,a)[style*="#3a4a30"]{background:var(--card-bg)!important;color:var(--text-primary)!important;border:1px solid var(--border-color)!important;border-radius:9px!important}
+html.v2 button:is([style*="rgb(232, 223, 192)"],[style*="#e8dfc0"]){color:var(--text-secondary)!important;border-radius:8px!important;font-size:13px!important}
+html.v2 button:is([style*="rgb(232, 223, 192)"],[style*="#e8dfc0"]):is([style*="rgb(58, 74, 48)"],[style*="#3a4a30"]){background:var(--hover-bg)!important;color:var(--text-primary)!important}
+html.v2 :is(button,a):is([style*="rgb(69, 98, 50)"],[style*="#456232"]){background:var(--accent-blue)!important;border-radius:9px!important}
+html.v2[data-theme="dark"] :is(button,a):is([style*="rgb(69, 98, 50)"],[style*="#456232"]){color:#0E0F12!important}
+html.v2 [style*="Noto Serif"],html.v2 [style*="Poppins"]{font-family:var(--v2font)!important}
+html.v2 [style*="Noto Serif"][style*="uppercase"]{letter-spacing:.04em!important;font-size:11.5px!important;color:var(--v2ink3)!important}
+/* market-cap stacked bars + their legend swatches (SVG fill attributes) */
+html.v2 [fill="#2f4323"]{fill:#1F3A8A}
+html.v2 [fill="#6A8557"]{fill:#3157D5}
+html.v2 [fill="#c9d6bb"]{fill:#A9BCFF}

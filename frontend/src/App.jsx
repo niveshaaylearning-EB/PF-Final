@@ -8,6 +8,14 @@ import WhatsAppOptInModal from './components/WhatsAppOptInModal.jsx';
 import { clearAllTokens, getEmail, isAdmin, getFirstName, isLoggedIn } from './utils/auth.js';
 import { getTheme, toggleTheme, THEME_CHANGE_EVENT } from './utils/theme.js';
 import { API_ROOT } from './config.js';
+// [v2] "New look" -- offered only to V2_UI_USERS (.env) / the main admin; everyone else gets the original
+import { useUiVersion, setChoice } from './v2/uiVersion.js';
+import VersionChooser from './v2/VersionChooser.jsx';
+const V2App      = lazy(() => import('./v2/V2App.jsx'));
+const V2Overview = lazy(() => import('./v2/V2Overview.jsx'));
+const V2Basket   = lazy(() => import('./v2/V2Basket.jsx'));
+const V2Embedded = lazy(() => import('./v2/V2Embedded.jsx'));
+const V2Flow     = lazy(() => import('./v2/V2Flow.jsx'));   // [v2]
 
 function ThemeToggle() {
   const [theme, setThemeState] = useState(getTheme());
@@ -59,6 +67,7 @@ function Header() {
   const location = useLocation();
   const loggedIn = isLoggedIn();
   const email    = getEmail();
+  const { enabled: v2Enabled } = useUiVersion();   // [v2]
 
   // Check every 60 s — redirect to login if the midnight-expiry JWT has elapsed
   useEffect(() => {
@@ -118,6 +127,16 @@ function Header() {
             Users' Sims
           </Link>
         )}
+        {loggedIn && v2Enabled === true && (
+          <button
+            onClick={() => { setChoice('new'); navigate('/'); }}
+            className="btn btn-secondary"
+            style={{ fontSize: '0.78rem', padding: '6px 12px' }}
+            title="Switch to the new look"
+          >
+            New look
+          </button>
+        )}
         <ThemeToggle />
         {loggedIn && (
           <Link
@@ -153,13 +172,14 @@ function Header() {
   );
 }
 
-function App() {
+function AppRoutes({ v2 = false }) {
   return (
-    <BrowserRouter>
-      <div className="container">
-        <Header />
         <Suspense fallback={<PageLoader />}>
           <Routes>
+            {v2 && <Route path="/v2/flow" element={<ProtectedRoute><V2Flow /></ProtectedRoute>} />}{/* [v2] */}
+            {v2 && <Route path="/v2/basket/:key" element={
+              <ProtectedRoute><V2Basket /></ProtectedRoute>
+            } />}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/rebalance-alerts" element={
               <ProtectedRoute><RebalanceAlertPage /></ProtectedRoute>
@@ -174,10 +194,10 @@ function App() {
               <ProtectedRoute><ProfilePage /></ProtectedRoute>
             } />
             <Route path="/" element={
-              <ProtectedRoute><HomePage /></ProtectedRoute>
+              <ProtectedRoute>{v2 ? <V2Overview /> : <HomePage />}</ProtectedRoute>
             } />
             <Route path="/actual" element={
-              <ProtectedRoute><ActualPortfolio /></ProtectedRoute>
+              <ProtectedRoute>{v2 ? <V2Embedded /> : <ActualPortfolio />}</ProtectedRoute>
             } />
             <Route path="/simulator" element={
               <ProtectedRoute><SimulatorPortfolio /></ProtectedRoute>
@@ -199,9 +219,42 @@ function App() {
             } />
           </Routes>
         </Suspense>
-        <DashboardAssistant />
-        <WhatsAppOptInModal />
-      </div>
+  );
+}
+
+// [v2] Picks the look. Accounts without the new look always get the original.
+// With it: the homepage asks once per browser session which one to open.
+function Shell() {
+  const location = useLocation();
+  const { enabled, choice } = useUiVersion();
+  const atHome = location.pathname === '/';
+  if (isLoggedIn() && location.pathname !== '/login') {
+    if (enabled === null && atHome) return <PageLoader />;
+    if (enabled === true && !choice && atHome) return <VersionChooser />;
+    if (enabled === true && choice === 'new') {
+      return (
+        <Suspense fallback={<PageLoader />}>
+          <V2App><AppRoutes v2 /></V2App>
+          <DashboardAssistant />
+          <WhatsAppOptInModal />
+        </Suspense>
+      );
+    }
+  }
+  return (
+    <div className="container">
+      <Header />
+      <AppRoutes />
+      <DashboardAssistant />
+      <WhatsAppOptInModal />
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Shell />
     </BrowserRouter>
   );
 }
