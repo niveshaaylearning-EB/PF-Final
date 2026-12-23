@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ArrowLeft, Users, UserPlus, Trash2, User, Clock, CheckCircle, XCircle, ShieldCheck, Shield, MessageCircle, Pencil, Check, X } from 'lucide-react';
 import { getToken } from '../utils/auth';
 import { API_BASE as API, API_ROOT } from '../config.js';
+import DailyUpdateRecipients from '../components/DailyUpdateRecipients.jsx';
 
 export default function ApprovedEmailsPage() {
   const navigate = useNavigate();
@@ -259,7 +260,7 @@ export default function ApprovedEmailsPage() {
             <h2 className="text-gradient" style={{ margin: 0, fontSize: '1.5rem' }}>Admin Panel</h2>
           </div>
           <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.85rem' }}>
-            Login access, admin status, and WhatsApp rebalance alert recipients.
+            Login access, admin status, WhatsApp rebalance alert recipients, and daily update recipients.
           </p>
         </div>
       </div>
@@ -600,6 +601,9 @@ export default function ApprovedEmailsPage() {
           ))
         )}
       </div>
+
+      {/* ── Daily Update Recipients (WhatsApp / email, per person) ── */}
+      <DailyUpdateRecipients />
     </div>
   );
 }

@@ -77,3 +77,7 @@ webportal/backend/smallcase_debug_*.html
 
 # Local backups made by backend/pull_live_data.py (contain user data)
 backend/portfolio.db.bak-*
+
+# Daily update recipients (names, mobiles, emails) + last-send status -- personal data, never commit
+backend/daily_update_recipients.json
+backend/daily_update_status.json

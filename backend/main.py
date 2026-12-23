@@ -912,6 +912,16 @@ app.include_router(_dashboard_assistant_router)
 from routers.parrva import router as _parrva_router
 app.include_router(_parrva_router)
 
+from routers.daily_updates import router as _daily_updates_router
+app.include_router(_daily_updates_router)
+
+# "New look" (v2) UI -- offered only to V2_UI_USERS (.env), or to the main admin when that is unset
+try:
+    from routers.v2_overview import router as _v2_router
+    app.include_router(_v2_router)
+except ImportError:
+    pass
+
 # ── Actual Portfolio proxy — moved to routers/actual_portfolio_bridge.py ─────
 
 class AllowedEmailBody(BaseModel):
