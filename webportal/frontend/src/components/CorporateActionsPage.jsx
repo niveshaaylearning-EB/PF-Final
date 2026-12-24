@@ -378,9 +378,15 @@ export default function CorporateActionsPage() {
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.detail || 'Scan failed');
-      setScanMsg(data.createdCount > 0
-        ? `Found ${data.createdCount} new corporate action${data.createdCount === 1 ? '' : 's'} (from Yahoo Finance) — added below as pending review. Checked ${data.checkedStocks} stocks.`
-        : `No new corporate actions found. Checked ${data.checkedStocks} stocks. (Demergers aren't auto-detected — enter those manually below.)`);
+      const src = data.sources || {};
+      const okSrc = Object.keys(src).filter(k => src[k] === 'ok');
+      const badSrc = Object.keys(src).filter(k => src[k] !== 'ok');
+      const srcNote = okSrc.length
+        ? ` Sources checked: ${okSrc.join(', ')}.${badSrc.length ? ` Couldn't reach: ${badSrc.join(', ')}.` : ''}`
+        : '';
+      setScanMsg((data.createdCount > 0
+        ? `Found ${data.createdCount} new corporate action${data.createdCount === 1 ? '' : 's'} — added below as pending review. Checked ${data.checkedStocks} stocks.`
+        : `No new corporate actions found. Checked ${data.checkedStocks} stocks. (Demergers aren't auto-detected — enter those manually below.)`) + srcNote);
       await load();
     } catch (err) {
       setScanMsg(err.message);

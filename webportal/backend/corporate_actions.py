@@ -113,106 +113,364 @@ def _ca_overlay_for(basket: str, code: str) -> dict:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Auto-detection: scan every stock actually held across baskets for splits/
-# bonuses via Yahoo Finance's public chart-events feed (the same source the
-# existing hand-entered records already cite in their `source` field -- this
-# just automates that lookup instead of an admin doing it by hand). NSE's own
-# site blocks this server's outbound requests outright (even the homepage
-# 403s before any API call), so Yahoo is the only source that's actually
-# reachable here. Demergers aren't covered: Yahoo's feed has no way to
-# distinguish one from a large ordinary price move, and the cost-allocation
-# % a demerger record needs isn't in this feed at all -- that still requires
-# a human to notice the news and fill it in by hand via the create form above.
-# Yahoo's `splits` events don't distinguish a true face-value split from a
-# bonus issue (both are just a share-count ratio to it) -- since _factor()
-# computes the exact same price-adjustment divisor either way (old/new here
-# vs (existing+bonus)/existing for a manually-entered bonus), every detected
-# event is drafted as type="split" with ratio.old/new set to the numerator/
-# denominator; an admin can retype it as a bonus before approving if they
-# know that's what it actually was, with no change to the resulting math.
+# Auto-detection: scan every stock actually held across baskets for splits /
+# bonus issues using SEVERAL independent sources, so one website being down,
+# blocking this server, or simply lagging never makes the scan miss an action
+# (Yahoo alone missed SBCL's 2:1 bonus of 24 Dec 2026 -- its splits feed never
+# listed it). Sources, all queried every scan:
+#   1. NSE corporate-actions API   -- official; exact type + ratio (may 403 on
+#                                     some servers, hence the others)
+#   2. BSE corporate-actions API   -- official; exact type + ratio
+#   3. NSE daily bhavcopy archive  -- on an ex-date the stock OPENS at roughly
+#                                     prior close / share ratio (e.g. SPAL 984 ->
+#                                     197.9 on its 5:1 split), a gap price bands
+#                                     rule out for ordinary trading; reachable
+#                                     from servers where NSE's API is blocked
+#                                     (only after the ex-date's file is out)
+#   4. Yahoo Finance splits feed   -- the original source, kept as a backup
+# Results are merged per (stock, ex-date); the record notes which sources
+# agreed. Demergers still aren't auto-detected (the cost-allocation % they
+# need isn't in any of these feeds) -- enter those by hand.
+# Nothing is ever auto-approved: every detection lands as pending_review.
+import csv as _csv
+import io as _io
+import re as _re
+from fractions import Fraction as _Fraction
+
 _YF_SCAN_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "application/json",
 }
+_BROWSER_UA = _YF_SCAN_HEADERS["User-Agent"]
 _IST = timezone(timedelta(hours=5, minutes=30))
 SCAN_BASKETS = [k for k in BASKET_DISPLAY_NAMES if k != "IPO_Recommendations"]
+_SCAN_LOOKBACK_DAYS = 180    # same 6-month window the Yahoo-only scan used
+_SCAN_AHEAD_DAYS = 45        # announced-but-upcoming actions are drafted too
+_BHAV_LOOKBACK_DAYS = 30     # price-gap check: last ~30 days of NSE files
+_SOURCE_PRIORITY = ["NSE", "BSE", "Yahoo Finance", "NSE bhavcopy"]   # exact ratios first; the price gap is approximate
 
 
-async def _fetch_recent_splits_yf(code: str, client: httpx.AsyncClient) -> list[dict]:
-    """Recent (6mo) split/bonus-as-split events for one NSE code, from Yahoo's
-    chart-events feed. Returns [] on any failure -- one stock's bad data/
-    network hiccup should never abort the whole scan."""
-    try:
-        resp = await client.get(
-            f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.NS",
-            params={"range": "6mo", "interval": "1d", "events": "split,div"},
-        )
-        if resp.status_code != 200:
-            return []
-        result = ((resp.json().get("chart") or {}).get("result")) or []
-        if not result:
-            return []
-        splits = ((result[0].get("events") or {}).get("splits")) or {}
-        out = []
-        for s in splits.values():
-            num, den, ts = s.get("numerator"), s.get("denominator"), s.get("date")
-            if not num or not den or not ts:
+def _ist_today():
+    return datetime.now(_IST).date()
+
+
+def _parse_ca_subject(text: str) -> dict | None:
+    """NSE/BSE purpose text -> {type, ratio} for a bonus or face-value split.
+    'Bonus 2:1' / 'Bonus issue 2:1' = 2 new shares for every 1 held.
+    'Face Value Split (Sub-Division) - From Rs 10/- Per Share To Re 1/- Per Share'
+    / 'Stock  Split From Rs.10/- to Rs.1/-' = face value 10 -> 1."""
+    t = " ".join(str(text or "").split())
+    if _re.search(r"ncrps|preference|debenture|warrant", t, _re.I):
+        return None   # bonus preference shares/debentures don't change the equity share count
+    m = _re.search(r"\bbonus(?:\s+issue)?\s*(\d+)\s*:\s*(\d+)", t, _re.I)
+    if m:
+        new, held = int(m.group(1)), int(m.group(2))
+        if new > 0 and held > 0:
+            return {"type": "bonus", "ratio": {"existing": held, "bonus": new}}
+    m = _re.search(r"(?:split|sub-?division).*?from\s*r[se]\.?\s*(\d+(?:\.\d+)?)"
+                   r".*?to\s*r[se]\.?\s*(\d+(?:\.\d+)?)", t, _re.I)
+    if m:
+        old, new = float(m.group(1)), float(m.group(2))
+        if old > new > 0:
+            return {"type": "split", "ratio": {"old": old, "new": new}}
+    return None
+
+
+def _factor_of(det: dict) -> float:
+    return _factor({"type": det["type"], "ratio": det["ratio"]})
+
+
+def _ddmonyyyy(d) -> str:
+    return d.strftime("%d %b %Y")
+
+
+async def _src_nse(client: httpx.AsyncClient, codes: set, frm, to) -> list[dict]:
+    headers = {"User-Agent": _BROWSER_UA, "Referer": "https://www.nseindia.com/", "Accept": "*/*",
+               "Accept-Language": "en-US,en;q=0.9"}
+    await client.get("https://www.nseindia.com/", headers=headers)   # cookie warm-up
+    r = await client.get("https://www.nseindia.com/api/corporates-corporateActions", headers=headers,
+                         params={"index": "equities", "from_date": frm.strftime("%d-%m-%Y"),
+                                 "to_date": to.strftime("%d-%m-%Y")})
+    r.raise_for_status()
+    out = []
+    for it in r.json():
+        code = str(it.get("symbol", "")).strip().upper()
+        if code not in codes:
+            continue
+        p = _parse_ca_subject(it.get("subject"))
+        if not p:
+            continue
+        try:
+            ex = datetime.strptime(str(it.get("exDate", "")).strip(), "%d-%b-%Y").date()
+        except ValueError:
+            continue
+        rec = str(it.get("recDate") or "").strip()
+        try:
+            rec = _ddmonyyyy(datetime.strptime(rec, "%d-%b-%Y"))
+        except ValueError:
+            rec = ""
+        out.append({"code": code, "ex": ex, **p, "recordDate": rec, "subject": it.get("subject"), "source": "NSE"})
+    return out
+
+
+def _bse_fetch(frm, to) -> list:
+    # BSE's API 403s httpx's client fingerprint but accepts `requests` (same
+    # workaround price_engine.py uses for NSE's archive), so this one source
+    # goes through requests, run in a worker thread to keep the scan async.
+    import requests
+    headers = {"User-Agent": _BROWSER_UA, "Referer": "https://www.bseindia.com/",
+               "Origin": "https://www.bseindia.com", "Accept": "application/json, text/plain, */*"}
+    r = requests.get("https://api.bseindia.com/BseIndiaAPI/api/DefaultData/w", headers=headers, timeout=20, params={
+        "Fdate": frm.strftime("%Y%m%d"), "TDate": to.strftime("%Y%m%d"), "Purposecode": "",
+        "ddlcategorys": "E", "ddlindustrys": "", "scripcode": "", "segment": "0", "strSearch": "S"})
+    r.raise_for_status()
+    return r.json()
+
+
+async def _src_bse(client: httpx.AsyncClient, codes: set, names: dict, frm, to) -> list[dict]:
+    out = []
+    for it in await asyncio.to_thread(_bse_fetch, frm, to):
+        p = _parse_ca_subject(it.get("Purpose"))
+        if not p:
+            continue
+        code = str(it.get("short_name", "")).strip().upper()
+        if code not in codes:   # BSE short names usually equal NSE symbols; else match on company name
+            code = names.get(_norm_name(it.get("long_name")))
+        if not code:
+            continue
+        try:
+            ex = datetime.strptime(str(it.get("Ex_date", "")).strip(), "%d %b %Y").date()
+        except ValueError:
+            continue
+        out.append({"code": code, "ex": ex, **p, "recordDate": str(it.get("RD_Date") or "").strip(),
+                    "subject": " ".join(str(it.get("Purpose")).split()), "source": "BSE"})
+    return out
+
+
+def _norm_name(s) -> str:
+    s = _re.sub(r"[^a-z0-9 ]", " ", str(s or "").lower())
+    s = _re.sub(r"\b(limited|ltd|the|india|co|company)\b", " ", s)
+    return " ".join(s.split())
+
+
+_bhav_cache: dict = {}   # date -> {SYMBOL: (open, close)} or None (no trading that day)
+
+
+async def _bhav_day(client: httpx.AsyncClient, d) -> dict | None:
+    if d in _bhav_cache:
+        return _bhav_cache[d]
+    headers = {"User-Agent": _BROWSER_UA, "Referer": "https://www.nseindia.com/", "Accept": "*/*"}
+    r = await client.get(f"https://archives.nseindia.com/products/content/sec_bhavdata_full_{d.strftime('%d%m%Y')}.csv",
+                         headers=headers)
+    if r.status_code != 200 or len(r.text) < 1000:
+        if r.status_code == 404:
+            _bhav_cache[d] = None
+        return None
+    rows = {}
+    for row in _csv.DictReader(_io.StringIO(r.text)):
+        row = {(k or "").strip(): (v or "").strip() for k, v in row.items()}
+        # On a holiday NSE serves the PREVIOUS day's file -- only trust a file dated d.
+        if row.get("DATE1") != d.strftime("%d-%b-%Y"):
+            _bhav_cache[d] = None
+            return None
+        if row.get("SERIES") not in ("EQ", "BE", "BZ", "SM", "ST"):
+            continue
+        try:
+            rows[row["SYMBOL"]] = (float(row["OPEN_PRICE"]), float(row["CLOSE_PRICE"]))
+        except (KeyError, ValueError):
+            continue
+    if d < _ist_today():
+        _bhav_cache[d] = rows
+    return rows
+
+
+async def _src_bhav_gap(client: httpx.AsyncClient, codes: set) -> list[dict]:
+    """Previous trading day's CLOSE / ex-date's OPEN ~= the share-count ratio
+    (NSE's bhavcopy PREV_CLOSE is NOT adjusted, so the open is what reveals it).
+    A >= 1.4x overnight gap that sits close to a simple ratio (2, 5/2, 3, 5, 10,
+    3/2...) is flagged; NSE's 5-20% price bands make that impossible for
+    ordinary trading in almost every stock, and it only ever drafts a
+    pending_review record anyway."""
+    today = _ist_today()
+    days = [today - timedelta(days=i) for i in range(_BHAV_LOOKBACK_DAYS, -1, -1)]
+    days = [d for d in days if d.weekday() < 5]
+    sem = asyncio.Semaphore(4)
+
+    async def one(d):
+        async with sem:
+            try:
+                return d, await _bhav_day(client, d)
+            except Exception:
+                return d, None
+    files = [x for x in await asyncio.gather(*(one(d) for d in days)) if x[1]]
+    if len(files) < 2:
+        raise RuntimeError("no NSE bhavcopy files reachable")
+    files.sort(key=lambda x: x[0])
+    out = []
+    for (d0, f0), (d1, f1) in zip(files, files[1:]):
+        for code in codes:
+            if code not in f0 or code not in f1:
                 continue
-            ex_date = datetime.fromtimestamp(ts, tz=_IST).strftime("%d %b %Y")
-            out.append({"exDate": ex_date, "old": num, "new": den, "splitRatio": s.get("splitRatio")})
-        return out
-    except Exception:
-        return []
+            close0, open1 = f0[code][1], f1[code][0]
+            if close0 <= 0 or open1 <= 0:
+                continue
+            ratio = close0 / open1
+            if ratio < 1.4:
+                continue
+            fr = _Fraction(ratio).limit_denominator(4)
+            if abs(float(fr) / ratio - 1) > 0.06:
+                continue   # not near a simple share ratio -> not a split/bonus
+            out.append({"code": code, "ex": d1, "type": "split",
+                        "ratio": {"old": float(fr.numerator), "new": float(fr.denominator)}, "recordDate": "",
+                        "subject": f"opened at {open1:,.2f} vs {d0:%d %b} close {close0:,.2f} "
+                                   f"(~{float(fr):g}x shares)",
+                        "source": "NSE bhavcopy"})
+    return out
+
+
+async def _src_yahoo(client: httpx.AsyncClient, codes: set) -> list[dict]:
+    sem = asyncio.Semaphore(10)
+    ok = {"n": 0}
+
+    async def one(code):
+        async with sem:
+            try:
+                resp = await client.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.NS",
+                                        headers=_YF_SCAN_HEADERS,
+                                        params={"range": "6mo", "interval": "1d", "events": "split,div"})
+                if resp.status_code != 200:
+                    return []
+                ok["n"] += 1
+                result = ((resp.json().get("chart") or {}).get("result")) or []
+                splits = ((result[0].get("events") or {}).get("splits")) or {} if result else {}
+                res = []
+                for s in splits.values():
+                    num, den, ts = s.get("numerator"), s.get("denominator"), s.get("date")
+                    if not num or not den or not ts or num <= den:
+                        continue
+                    res.append({"code": code, "ex": datetime.fromtimestamp(ts, tz=_IST).date(), "type": "split",
+                                "ratio": {"old": float(num), "new": float(den)}, "recordDate": "",
+                                "subject": f"share ratio {s.get('splitRatio') or f'{num}:{den}'}",
+                                "source": "Yahoo Finance"})
+                return res
+            except Exception:
+                return []
+    lists = await asyncio.gather(*(one(c) for c in codes))
+    if codes and ok["n"] == 0:
+        raise RuntimeError("Yahoo Finance unreachable")
+    return [x for l in lists for x in l]
+
+
+def _merge_detections(dets: list[dict]) -> list[dict]:
+    """One entry per real event: same stock, ex-dates within 3 days and the same
+    price factor (within 2%) are the same action reported by different sources.
+    A price-gap (bhavcopy) hit only approximates the ratio, so it joins any
+    other source's event for that stock/date whatever its factor. Type/ratio/
+    date come from the most authoritative source that reported it."""
+    dets = sorted(dets, key=lambda x: (x["code"], x["ex"], _SOURCE_PRIORITY.index(x["source"])))
+    groups: list[list[dict]] = []
+    for d in dets:
+        for g in groups:
+            h = g[0]
+            if (h["code"] == d["code"] and abs((h["ex"] - d["ex"]).days) <= 3
+                    and (abs(_factor_of(h) / _factor_of(d) - 1) < 0.02
+                         or "NSE bhavcopy" in (h["source"], d["source"]))):
+                g.append(d)
+                break
+        else:
+            groups.append([d])
+    merged = []
+    for g in groups:
+        best = min(g, key=lambda x: _SOURCE_PRIORITY.index(x["source"]))
+        srcs = sorted({x["source"] for x in g}, key=_SOURCE_PRIORITY.index)
+        merged.append({**best, "sources": srcs,
+                       "evidence": [f"{x['source']}: {x['subject']} (ex {_ddmonyyyy(x['ex'])})" for x in g]})
+    return merged
 
 
 async def scan_for_new_actions(admin_email: str) -> dict:
-    """Fetch recent splits for every stock actually held across SCAN_BASKETS
-    and draft a pending_review record (identical shape/flow to a manually
-    created one) for any not already on file. Never auto-approves anything --
-    the admin still reviews/approves/rejects exactly as before."""
+    """Query every source for every stock actually held across SCAN_BASKETS and
+    draft a pending_review record (identical shape/flow to a manually created
+    one) for any action not already on file. Never auto-approves anything."""
     portfolios = _load_portfolios()
+    bp_all = _load_buy_price_data()
     pairs = []
+    names: dict[str, str] = {}
     for basket in SCAN_BASKETS:
         for stk in portfolios.get(basket, []):
             code = (stk.get("nseCode") or "").strip().upper()
             if code and code != "LIQUIDCASE":
                 pairs.append((basket, code))
-    unique_codes = {code for _, code in pairs}
+                nm = (bp_all.get(basket, {}).get(code) or {}).get("securityName")
+                if nm:
+                    names.setdefault(_norm_name(nm), code)
+    codes = {code for _, code in pairs}
+    today = _ist_today()
+    frm, to = today - timedelta(days=_SCAN_LOOKBACK_DAYS), today + timedelta(days=_SCAN_AHEAD_DAYS)
 
-    splits_by_code: dict[str, list] = {}
-    sem = asyncio.Semaphore(10)
-
-    async def _lookup(code: str, client: httpx.AsyncClient):
-        async with sem:
-            splits_by_code[code] = await _fetch_recent_splits_yf(code, client)
-
-    async with httpx.AsyncClient(
-            verify=SHARED_SSL_CONTEXT,headers=_YF_SCAN_HEADERS, timeout=12.0, follow_redirects=True) as client:
-        await asyncio.gather(*(_lookup(code, client) for code in unique_codes))
+    async with httpx.AsyncClient(verify=SHARED_SSL_CONTEXT, timeout=20.0, follow_redirects=True) as client:
+        tasks = {
+            "NSE": _src_nse(client, codes, frm, to),
+            "BSE": _src_bse(client, codes, names, frm, to),
+            "NSE bhavcopy": _src_bhav_gap(client, codes),
+            "Yahoo Finance": _src_yahoo(client, codes),
+        }
+        results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    sources, dets = {}, []
+    for name, res in zip(tasks, results):
+        if isinstance(res, BaseException):
+            sources[name] = "failed"
+            print(f"[corporate-actions scan] {name} failed: {type(res).__name__}: {res}")
+        else:
+            sources[name] = "ok"
+            dets.extend(d for d in res if frm <= d["ex"] <= to)
+    if not any(v == "ok" for v in sources.values()):
+        raise HTTPException(502, "Every corporate-action source failed (NSE, BSE, NSE bhavcopy, Yahoo). Try again shortly.")
 
     existing = _load_ca()
 
-    def _already_known(basket: str, code: str, ex_date: str) -> bool:
-        return any(r["basketKey"] == basket and r["nseCode"] == code
-                   and r["exDate"] == ex_date and r["status"] != "rejected" for r in existing)
+    def _already_known(basket: str, det: dict) -> bool:
+        gap_only = det["sources"] == ["NSE bhavcopy"]   # approximate ratio: match on stock + date
+        for r in existing:
+            if r["basketKey"] != basket or r["nseCode"] != det["code"] or r["status"] == "rejected":
+                continue
+            if r["type"] not in ("split", "bonus"):
+                continue
+            try:
+                rex = datetime.strptime(r["exDate"], "%d %b %Y").date()
+            except ValueError:
+                continue
+            if abs((rex - det["ex"]).days) <= 3 and (
+                    gap_only or abs(_factor(r) / _factor_of(det) - 1) < 0.02):
+                return True
+        return False
 
     created = []
-    for basket, code in pairs:
-        for s in splits_by_code.get(code, []):
-            if _already_known(basket, code, s["exDate"]):
+    for det in _merge_detections(dets):
+        for basket, code in pairs:
+            if code != det["code"] or _already_known(basket, det):
                 continue
-            ratio_label = s["splitRatio"] or f"{s['old']}:{s['new']}"
+            upcoming = det["ex"] > today
+            label = ("Bonus {b}:{e}".format(b=det["ratio"]["bonus"], e=det["ratio"]["existing"])
+                     if det["type"] == "bonus" else
+                     "Split {o:g}->{n:g}".format(o=det["ratio"]["old"], n=det["ratio"]["new"]))
+            note = (f"Auto-detected ({label}, ex-date {_ddmonyyyy(det['ex'])}) -- confirmed by: "
+                    f"{', '.join(det['sources'])}. " + " | ".join(det["evidence"]) +
+                    (". UPCOMING: approve on or after the ex-date." if upcoming else
+                     ". Verify against the exchange announcement before approving.") +
+                    (" Ratio is APPROXIMATE (estimated from the opening-price gap only) -- set the exact "
+                     "ratio from the NSE/BSE announcement before approving." if det["sources"] == ["NSE bhavcopy"] else ""))
             rec = {
                 "id": str(uuid.uuid4()),
-                "basketKey": basket, "nseCode": code, "securityName": "",
-                "type": "split",
-                "exDate": s["exDate"], "recordDate": "",
-                "ratio": {"old": s["old"], "new": s["new"]},
+                "basketKey": basket, "nseCode": code,
+                "securityName": (bp_all.get(basket, {}).get(code) or {}).get("securityName", ""),
+                "type": det["type"],
+                "exDate": _ddmonyyyy(det["ex"]), "recordDate": det.get("recordDate", ""),
+                "ratio": det["ratio"],
                 "demerger": None,
                 "priceOverrides": {},
-                "source": (f"Auto-detected from Yahoo Finance (share ratio {ratio_label}) -- verify against "
-                           "the official NSE/BSE announcement, and retype as Bonus Issue if that's what this "
-                           "actually was, before approving."),
+                "source": note,
+                "detectedBy": det["sources"],
                 "status": "pending_review",
                 "createdAt": time.strftime("%d %b %Y %H:%M"), "createdBy": admin_email,
                 "approvedBy": None, "approvedAt": None,
@@ -225,9 +483,9 @@ async def scan_for_new_actions(admin_email: str) -> dict:
     if created:
         _save_ca(existing)
         _log_activity("corporate_action_auto_scan", admin_email,
-                       {"createdCount": len(created), "checkedStocks": len(unique_codes)})
+                      {"createdCount": len(created), "checkedStocks": len(codes), "sources": sources})
 
-    return {"checkedStocks": len(unique_codes), "checkedPairs": len(pairs), "created": created}
+    return {"checkedStocks": len(codes), "checkedPairs": len(pairs), "created": created, "sources": sources}
 
 
 def _weighted_avg(events: list, ohlc: dict) -> float | None:
@@ -465,7 +723,7 @@ async def create_corporate_action(request: Request, body: dict = Body(...)):
 @router.post("/api/corporate-actions/scan")
 async def scan_corporate_actions(request: Request):
     """Admin-triggered: check every stock actually held across baskets for
-    recent splits/bonuses via Yahoo Finance, drafting a pending_review record
+    recent splits/bonuses via NSE, BSE, NSE bhavcopy and Yahoo Finance, drafting a pending_review record
     for anything not already on file. Nothing is auto-approved -- results
     land in the normal review queue above."""
     admin_email = _require_admin(request)
@@ -475,6 +733,7 @@ async def scan_corporate_actions(request: Request):
         "checkedPairs": result["checkedPairs"],
         "createdCount": len(result["created"]),
         "created": result["created"],
+        "sources": result["sources"],
     }
 
 
@@ -503,6 +762,13 @@ async def approve_corporate_action(ca_id: str, request: Request, background_task
     rec = _find_or_404(records, ca_id)
     if rec["status"] != "pending_review":
         raise HTTPException(400, f"Only a pending_review action can be approved (current status: {rec['status']}).")
+    try:
+        _ex = datetime.strptime(rec["exDate"], "%d %b %Y").date()
+    except ValueError:
+        _ex = None
+    if _ex and _ex > _ist_today():
+        raise HTTPException(400, f"The ex-date ({rec['exDate']}) hasn't arrived yet -- approve it on or after that day, "
+                                 "otherwise buy prices would be adjusted while the market price isn't.")
 
     if rec["type"] == "demerger":
         dm = rec["demerger"] or {}
