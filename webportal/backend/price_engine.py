@@ -144,6 +144,80 @@ def _fetch_bhavcopy_prices(codes: list) -> dict:
 
 _TENURE_DAYS = {"1M": 30, "3M": 91, "6M": 182, "1Y": 365, "2Y": 730, "3Y": 1095, "5Y": 1825}
 
+
+# ── Corporate-action adjustment of Yahoo daily bars ──────────────────────────
+# Yahoo often does NOT adjust its daily history for a fresh bonus/split (SBCL's
+# 2:1 bonus, ex 24 Dec 2026: Yahoo still had the unadjusted ~Rs 937 bar a month
+# back, and even put the /3 drop on 15 Dec instead of the 24th), so every
+# "start of window" price before the drop was ~3x too high and SBCL showed
+# -58% for 1M. For each APPROVED split/bonus on the Corporate Actions page we
+# find the overnight drop in Yahoo's own bars (prior close / open within 15% of
+# the factor, searched from 20 days before to 5 days after the ex-date) and
+# divide every bar before it by the factor. If Yahoo has already adjusted its
+# history there is no such drop, so nothing is changed -- never double-divided.
+def _approved_ca_actions(code: str) -> list:
+    """[(ex_date, factor)] for approved split/bonus records of `code`
+    (one entry per distinct event, not per basket)."""
+    try:
+        import corporate_actions as _ca
+        records = _ca._load_ca()
+    except Exception:
+        return []
+    out = set()
+    code = (code or "").upper()
+    for r in records or []:
+        if r.get("status") != "approved" or r.get("type") not in ("split", "bonus"):
+            continue
+        if (r.get("nseCode") or "").upper() != code:
+            continue
+        try:
+            f = _ca._factor(r)
+            ex = datetime.strptime(r["exDate"], "%d %b %Y").date()
+        except Exception:
+            continue
+        if f > 1.05:
+            out.add((ex, round(f, 6)))
+    return sorted(out)
+
+
+def _ca_divisors(code: str, ts: list, opens: list, closes: list) -> list:
+    """Per-bar divisor (1.0 = untouched) that puts Yahoo bars on the
+    post-corporate-action basis. `ts` are Yahoo bar timestamps (seconds)."""
+    n = len(ts)
+    div = [1.0] * n
+    actions = _approved_ca_actions(code) if n > 1 else []
+    for ex, f in actions:
+        lo, hi = ex - timedelta(days=20), ex + timedelta(days=5)
+        best, prev_close = None, None
+        for i in range(n):
+            o = opens[i] if i < len(opens) else None
+            c = closes[i] if i < len(closes) else None
+            d = datetime.fromtimestamp(ts[i], tz=timezone.utc).date()
+            if prev_close and o and lo <= d <= hi:
+                err = abs((prev_close / o) / f - 1)
+                if err <= 0.15 and (best is None or err < best[1]):
+                    best = (i, err)
+            if c is not None:
+                prev_close = c
+        if best is not None:
+            for j in range(best[0]):
+                div[j] *= f
+    return div
+
+
+def _ca_adjust_quote(code: str, ts: list, q: dict) -> dict:
+    """Yahoo `indicators.quote[0]` dict with open/high/low/close divided by
+    _ca_divisors (None values kept as None)."""
+    opens, closes = q.get("open") or [], q.get("close") or []
+    div = _ca_divisors(code, ts or [], opens, closes)
+    if all(d == 1.0 for d in div):
+        return q
+    out = dict(q)
+    for k in ("open", "high", "low", "close"):
+        arr = q.get(k) or []
+        out[k] = [(v / div[i] if (v is not None and i < len(div)) else v) for i, v in enumerate(arr)]
+    return out
+
 _perf_cache: dict = {}          # code -> {time, data: {tenure: pct|None}}
 _PERF_TTL = 12 * 3600           # 12h -- daily bars for past periods never change; only today's does
 
@@ -172,7 +246,7 @@ def _compute_tenure_performance(bars: list) -> dict:
         result[tenure] = (last_close - start_open) / start_open
     return result
 
-async def _fetch_tenure_bars_for_symbol(sym: str, client: httpx.AsyncClient) -> list:
+async def _fetch_tenure_bars_for_symbol(sym: str, client: httpx.AsyncClient, code: str = "") -> list:
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
            + urllib.parse.quote(sym) + "?interval=1d&range=5y")
     try:
@@ -185,6 +259,7 @@ async def _fetch_tenure_bars_for_symbol(sym: str, client: httpx.AsyncClient) -> 
         r = r[0]
         ts = r.get("timestamp") or []
         q  = ((r.get("indicators") or {}).get("quote") or [{}])[0]
+        q  = _ca_adjust_quote(code or sym.split(".")[0].replace("-SM", ""), ts, q)
         opens  = q.get("open")  or []
         closes = q.get("close") or []
         bars = [(t, opens[i], closes[i]) for i, t in enumerate(ts)
@@ -203,9 +278,9 @@ async def _fetch_tenure_bars(code: str, client: httpx.AsyncClient) -> list:
     load fine while its multi-tenure Performance column stayed stuck at "-"
     forever, since only the primary .NS symbol was ever tried here."""
     sym = YF_SYMBOL_MAP.get(code, f"{code}.NS")
-    bars = await _fetch_tenure_bars_for_symbol(sym, client)
+    bars = await _fetch_tenure_bars_for_symbol(sym, client, code)
     if not bars and sym.endswith(".NS") and code not in YF_SYMBOL_MAP:
-        bars = await _fetch_tenure_bars_for_symbol(f"{code}-SM.NS", client)
+        bars = await _fetch_tenure_bars_for_symbol(f"{code}-SM.NS", client, code)
     return bars
 
 _ohlc_date_cache: dict = {}  # (code, date_str) -> {"time": ts, "data": dict|None}
@@ -359,6 +434,7 @@ async def _fetch_yahoo_charts(codes: list) -> dict:
             r     = r[0]
             meta  = r.get("meta") or {}
             q     = ((r.get("indicators") or {}).get("quote") or [{}])[0]
+            q     = _ca_adjust_quote(code, r.get("timestamp") or [], q)
             opens = [v for v in (q.get("open") or []) if v is not None]
             highs = [v for v in (q.get("high") or []) if v is not None]
             lows  = [v for v in (q.get("low")  or []) if v is not None]
@@ -507,12 +583,17 @@ async def _get_via_proxies(target: str, timeout: float = 13.0) -> Optional[str]:
             resp = await client.get(codetabs_url)
         if resp.status_code == 200 and resp.text.strip():
             return resp.text
-        # codetabs gave a real HTTP response (404, 500, etc.) — other proxies won't help
-        return None
+        # A 404 means the page itself doesn't exist -- other routes won't help.
+        # Anything else (codetabs' own 5xx, e.g. the 521 "origin down" it was
+        # returning on 2026-12-24) is the PROXY failing, so fall through to the
+        # direct fetch / other proxies instead of giving up. Returning None here
+        # on every non-200 blanked Market Cap + PE for every stock.
+        if resp.status_code == 404:
+            return None
     except Exception:
         pass  # codetabs timed out or had a network error — try fallbacks
 
-    # ── Fallbacks (only reached if codetabs had a network/timeout error) ──
+    # ── Fallbacks (reached when codetabs errored or answered non-200/404) ──
     fallbacks = [
         (target,                                              5.0),
         (f"https://api.allorigins.win/raw?url={enc}",        5.0),
@@ -526,6 +607,17 @@ async def _get_via_proxies(target: str, timeout: float = 13.0) -> Optional[str]:
                 timeout=httpx.Timeout(t, connect=t),
             ) as client:
                 resp = await client.get(url)
+                # The direct site throttles a burst (all ~350 stocks at once)
+                # with 429 -- wait and retry rather than dropping the stock.
+                for attempt in range(3):
+                    if resp.status_code != 429:
+                        break
+                    try:
+                        wait = min(float(resp.headers.get("retry-after") or 0), 30.0)
+                    except ValueError:
+                        wait = 0.0
+                    await asyncio.sleep(wait or 5.0 * (attempt + 1))
+                    resp = await client.get(url)
             if resp.status_code == 200 and resp.text.strip():
                 return resp.text
         except Exception:
@@ -937,6 +1029,16 @@ async def _mc_pe_background_refresh() -> None:
             code, metrics = r
             if metrics:
                 fresh[code] = metrics
+        # Second, gentler pass for whatever the first burst missed (sources
+        # throttle a few hundred near-simultaneous requests).
+        missing = [c for c in codes if c not in fresh]
+        if missing:
+            await asyncio.sleep(30)
+            sem2 = asyncio.Semaphore(3)
+            for r in await asyncio.gather(*[_fetch_mc_pe_one(c, sem2) for c in missing],
+                                          return_exceptions=True):
+                if not isinstance(r, Exception) and r[1]:
+                    fresh[r[0]] = r[1]
         _mc_pe_cache    = fresh
         _mc_pe_cache_ts = time.time()
         # Patch the live cache so current page loads see the new MC/PE immediately
@@ -983,6 +1085,16 @@ async def _refresh_live_cache() -> None:
             _live_cache_ts = time.time()
     finally:
         _live_refresh_task = None
+
+
+def invalidate_price_caches(code: str) -> None:
+    """Called after a corporate action is approved/reversed: drop `code`'s
+    cached multi-tenure returns and mark the live (1M) cache stale, so both
+    are recomputed with/without the adjustment on the next request instead of
+    up to 12h later."""
+    global _live_cache_ts
+    _perf_cache.pop((code or "").upper(), None)
+    _live_cache_ts = 0.0
 
 
 async def fetch_live_batch() -> dict:
@@ -1051,6 +1163,7 @@ async def fetch_live_single(nse_code: str, skip_mc_pe: bool = False) -> Optional
             if r:
                 meta  = r.get("meta") or {}
                 q     = ((r.get("indicators") or {}).get("quote") or [{}])[0]
+                q     = _ca_adjust_quote(code, r.get("timestamp") or [], q)
                 opens = [v for v in (q.get("open") or []) if v is not None]
                 highs = [v for v in (q.get("high") or []) if v is not None]
                 lows  = [v for v in (q.get("low")  or []) if v is not None]

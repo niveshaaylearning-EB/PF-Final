@@ -764,6 +764,16 @@ async def update_corporate_action(ca_id: str, request: Request, body: dict = Bod
     return rec
 
 
+def _invalidate_prices(code: str) -> None:
+    """1M / Performance returns apply approved splits/bonuses to Yahoo's bars
+    (price_engine._ca_adjust_quote) -- refresh that stock's cached figures."""
+    try:
+        import price_engine
+        price_engine.invalidate_price_caches(code)
+    except Exception as e:
+        print(f"[corporate_actions] price cache invalidation failed for {code}: {e}")
+
+
 @router.post("/api/corporate-actions/{ca_id}/approve")
 async def approve_corporate_action(ca_id: str, request: Request, background_tasks: BackgroundTasks):
     admin_email = _require_admin(request)
@@ -794,6 +804,7 @@ async def approve_corporate_action(ca_id: str, request: Request, background_task
                    {"id": rec["id"], "type": rec["type"], "nseCode": rec["nseCode"]})
 
     background_tasks.add_task(_recalc_basket_buy_prices, rec["basketKey"])
+    _invalidate_prices(rec["nseCode"])
     return rec
 
 
@@ -822,4 +833,5 @@ async def reverse_corporate_action(ca_id: str, request: Request, background_task
     _log_activity("corporate_action_reversed", admin_email, {"id": rec["id"]})
 
     background_tasks.add_task(_recalc_basket_buy_prices, rec["basketKey"])
+    _invalidate_prices(rec["nseCode"])
     return rec
