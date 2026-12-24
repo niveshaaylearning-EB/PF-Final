@@ -69,12 +69,14 @@ def _factor(record: dict) -> float:
     raise ValueError("_factor() only applies to split/bonus records")
 
 
-def _eligible_and_ineligible(basket: str, code: str, ex_date: str) -> tuple[list, list]:
+def _eligible_and_ineligible(basket: str, code: str, ex_date: str, bp: dict | None = None) -> tuple[list, list]:
     """Split the stock's CURRENT active-series buy events (the same set the
     existing weighted-average formula already treats as "the position") into
     those dated before the ex-date (eligible) and on/after it (ineligible).
-    Reuses _current_series_buy_events -- no new sell-allocation logic."""
-    bp = _load_buy_price_data().get(basket, {}).get(code, {})
+    Reuses _current_series_buy_events -- no new sell-allocation logic.
+    `bp` = the stock's buy-price record if the caller already loaded it."""
+    if bp is None:
+        bp = _load_buy_price_data().get(basket, {}).get(code, {})
     all_buy  = _parse_buy_events(bp.get("buyEvents")  or "")
     all_sell = _parse_buy_events(bp.get("sellEvents") or "")
     series = _current_series_buy_events(all_buy, all_sell)
@@ -91,12 +93,19 @@ def _ca_overlay_for(basket: str, code: str) -> dict:
     buy_price_gains.py to avoid a circular import (that module is imported
     at the top of this one)."""
     overlay: dict[str, float] = {}
+    # This runs for EVERY stock on every basket recalculation, and in
+    # production each _load_buy_price_data() is a blocking Postgres read of the
+    # whole blob -- so bail out before touching it for the (vast majority of)
+    # stocks with no approved action, and load it once for the rest. Loading
+    # it per stock stalled the server for seconds after each Approve click.
+    recs = [r for r in _load_ca()
+            if r["status"] == "approved" and r["basketKey"] == basket and r["nseCode"] == code]
+    if not recs:
+        return overlay
     bp = _load_buy_price_data().get(basket, {}).get(code, {})
     raw_ohlc = bp.get("buyOHLC") or {}
-    for rec in _load_ca():
-        if rec["status"] != "approved" or rec["basketKey"] != basket or rec["nseCode"] != code:
-            continue
-        eligible, _ = _eligible_and_ineligible(basket, code, rec["exDate"])
+    for rec in recs:
+        eligible, _ = _eligible_and_ineligible(basket, code, rec["exDate"], bp)
         eligible_dates = {d for d, _ in eligible}
         overrides = rec.get("priceOverrides") or {}
         if rec["type"] in ("split", "bonus"):
@@ -511,7 +520,7 @@ def build_comparison_report(basket: str, code: str, rec: dict) -> dict:
 
     current_price = _weighted_avg(series, raw_ohlc)
 
-    eligible, ineligible = _eligible_and_ineligible(basket, code, rec["exDate"])
+    eligible, ineligible = _eligible_and_ineligible(basket, code, rec["exDate"], bp)
     adjusted_ohlc = dict(raw_ohlc)
     detail = []
     # Per-date manual corrections (admin-entered) -- take precedence over the

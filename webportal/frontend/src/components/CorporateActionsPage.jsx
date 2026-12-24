@@ -182,6 +182,7 @@ function RecordCard({ rec, onChanged, isAdmin }) {
     priceOverrides: { ...(rec.priceOverrides || {}) },
   }));
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('');
   const [err, setErr] = useState('');
 
   const authedFetch = (url, opts = {}) => {
@@ -192,11 +193,19 @@ function RecordCard({ rec, onChanged, isAdmin }) {
     });
   };
 
-  const call = async (fn) => {
-    setBusy(true); setErr('');
+  // Server replies aren't always JSON (a proxy timeout returns an HTML page),
+  // so never let a parse error hide what actually went wrong.
+  const readJson = async (resp) => {
+    const text = await resp.text();
+    try { return JSON.parse(text); }
+    catch { return { detail: `Server error (HTTP ${resp.status}). Please refresh the page to see the latest status.` }; }
+  };
+
+  const call = async (fn, label = '') => {
+    setBusy(true); setBusyLabel(label); setErr('');
     try { await fn(); await onChanged(); }
-    catch (e) { setErr(e.message); }
-    finally { setBusy(false); }
+    catch (e) { setErr(e.message || String(e)); }
+    finally { setBusy(false); setBusyLabel(''); }
   };
 
   const setPriceOverride = (date, value) =>
@@ -228,17 +237,17 @@ function RecordCard({ rec, onChanged, isAdmin }) {
 
   const doApprove = () => call(async () => {
     const resp = await authedFetch(`${API_BASE}/corporate-actions/${rec.id}/approve`, { method: 'POST' });
-    const data = await resp.json();
+    const data = await readJson(resp);
     if (!resp.ok) throw new Error(data.detail || 'Approve failed');
-  });
+  }, 'approve');
   const doReject = () => call(async () => {
     const resp = await authedFetch(`${API_BASE}/corporate-actions/${rec.id}/reject`, { method: 'POST' });
-    if (!resp.ok) throw new Error((await resp.json()).detail || 'Reject failed');
-  });
+    if (!resp.ok) throw new Error((await readJson(resp)).detail || 'Reject failed');
+  }, 'reject');
   const doReverse = () => call(async () => {
     const resp = await authedFetch(`${API_BASE}/corporate-actions/${rec.id}/reverse`, { method: 'POST' });
-    if (!resp.ok) throw new Error((await resp.json()).detail || 'Reverse failed');
-  });
+    if (!resp.ok) throw new Error((await readJson(resp)).detail || 'Reverse failed');
+  }, 'reverse');
 
   const editable = isAdmin && (rec.status === 'pending_review' || rec.status === 'approved');
   const dm = form.demerger;
@@ -311,14 +320,14 @@ function RecordCard({ rec, onChanged, isAdmin }) {
         </div>
       )}
 
-      {err && <div style={{ color: '#ef4444', fontSize: '0.78rem', marginTop: '0.5rem' }}>{err}</div>}
+      {err && <div style={{ color: '#b91c1c', background: '#fee2e2', border: '1px solid #fca5a5', borderRadius: 6, padding: '0.5rem 0.75rem', fontSize: '0.85rem', marginTop: '0.6rem' }}>⚠ {err}</div>}
 
       {isAdmin && (
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
           {editable && <button style={btn('var(--text-secondary)')} disabled={busy} onClick={() => setEdit(v => !v)}>{edit ? 'Close edit' : 'Edit'}</button>}
-          {rec.status === 'pending_review' && <button style={btn('#10b981')} disabled={busy} onClick={doApprove}>Approve</button>}
-          {rec.status === 'pending_review' && <button style={btn('#ef4444')} disabled={busy} onClick={doReject}>Reject</button>}
-          {rec.status === 'approved' && <button style={btn('#f87171')} disabled={busy} onClick={doReverse}>Reverse</button>}
+          {rec.status === 'pending_review' && <button style={{ ...btn('#10b981'), opacity: busy ? 0.6 : 1, cursor: busy ? 'wait' : 'pointer' }} disabled={busy} onClick={doApprove}>{busyLabel === 'approve' ? 'Approving…' : 'Approve'}</button>}
+          {rec.status === 'pending_review' && <button style={{ ...btn('#ef4444'), opacity: busy ? 0.6 : 1, cursor: busy ? 'wait' : 'pointer' }} disabled={busy} onClick={doReject}>{busyLabel === 'reject' ? 'Rejecting…' : 'Reject'}</button>}
+          {rec.status === 'approved' && <button style={{ ...btn('#f87171'), opacity: busy ? 0.6 : 1, cursor: busy ? 'wait' : 'pointer' }} disabled={busy} onClick={doReverse}>{busyLabel === 'reverse' ? 'Reversing…' : 'Reverse'}</button>}
         </div>
       )}
     </div>
