@@ -52,6 +52,31 @@ _SHORT = {"Mid_Small_Cap": "MidSmall", "Green_Energy": "Green", "Trends_Triology
           "Techstack": "Techstack"}
 _CACHE_TTL = 300
 
+# Portfolio names as smallcase publishes them. The dashboard's own label for
+# Trends_Triology is misspelt; the key stays as-is so consumers don't break.
+_LABELS = {**BASKET_DISPLAY_NAMES, "Trends_Triology": "Trends Trilogy"}
+
+
+async def _nse_names() -> dict:
+    """NSE code -> company name: NSE's equity list, else the app's nse_stocks table."""
+    try:
+        from price_engine import _fetch_nse_symbols
+        syms = await _fetch_nse_symbols()
+        if syms:
+            return {s["symbol"]: s["name"] for s in syms}
+    except Exception as e:
+        print(f"[aif_feed] NSE symbol list unavailable: {e}")
+    try:
+        import database
+
+        def _from_db():
+            with database.SessionLocal() as s:
+                return {c: n for c, n in s.query(database.NseStock.code, database.NseStock.name) if c and n}
+        return await asyncio.to_thread(_from_db)
+    except Exception as e:
+        print(f"[aif_feed] nse_stocks table unavailable: {e}")
+    return {}
+
 
 def _portfolio_keys() -> list:
     keys = [k for k in _PREFERRED_ORDER if k in BASKET_DISPLAY_NAMES]
@@ -231,12 +256,22 @@ async def _build_snapshot() -> dict:
     names: dict = {}
     for k in BASKET_DISPLAY_NAMES:
         for code, det in (bp_all.get(k) or {}).items():
-            if det.get("securityName"):
-                names.setdefault(code, Counter())[det["securityName"]] += 1
+            sn = (det.get("securityName") or "").strip()
+            if sn and sn.upper() != code.upper():      # some records store the code as the name
+                names.setdefault(code, Counter())[sn] += 1
     canon = {c: sorted(cnt.items(), key=lambda x: (-x[1], len(x[0])))[0][0] for c, cnt in names.items()}
+    # Some codes have no securityName in the buy-price ledger; fall back to the
+    # portfolio entry, then the NSE equity list, so the feed never repeats the
+    # code as the company name.
+    for k in BASKET_DISPLAY_NAMES:
+        for s in portfolios.get(k) or []:
+            sn = (s.get("securityName") or "").strip()
+            if sn and sn.upper() != str(s.get("nseCode", "")).upper() and s.get("nseCode") not in canon:
+                canon[s["nseCode"]] = sn
+    nse_names = await _nse_names()
 
     def name_of(code):
-        return canon.get(code) or (_industry_of(code) or {}).get("name") or code
+        return canon.get(code) or nse_names.get(code) or (_industry_of(code) or {}).get("name") or code
 
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     holdings_by_code = {k: {s["nseCode"] for s in portfolios.get(k, [])} for k in keys}
@@ -266,7 +301,7 @@ async def _build_snapshot() -> dict:
                 notes.append("Buy price adjusted for " + "; ".join(
                     f"{t} (ex-date {e:%d %b %Y})" for e, f, t in cas) + ".")
             holdings.append({
-                "portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k],
+                "portfolioKey": k, "portfolio": _LABELS[k],
                 "nseCode": code, "stockName": name_of(code),
                 "broadIndustry": ind.get("broad"), "industry": ind.get("industry"),
                 "weightPct": _r(w, 4), "avgBuyPrice": _r(bp_price, 2),
@@ -310,7 +345,7 @@ async def _build_snapshot() -> dict:
                     if " " in code:
                         notes.append("Stored under the company name instead of an NSE code.")
                     realised.append({
-                        "portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k],
+                        "portfolioKey": k, "portfolio": _LABELS[k],
                         "nseCode": code, "stockName": name_of(code) if " " not in code else (st.get("securityName") or code),
                         "sellDate": _iso(sd), "sellType": e.get("sellType"),
                         "weightSoldPct": _r(e.get("sellWeight"), 4), "sellPrice": _r(sp, 2),
@@ -377,7 +412,7 @@ async def _build_snapshot() -> dict:
         except Exception:
             reb = []
         summary.append({
-            "portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k],
+            "portfolioKey": k, "portfolio": _LABELS[k],
             "smallcaseName": (ih.get(k) or {}).get("label"), "smallcaseId": (sc_map.get(k) or {}).get("scid"),
             "benchmark": (ih.get(k) or {}).get("benchmark"),
             "launchDate": _iso(launch), "indexDate": _iso(last_d),
@@ -410,13 +445,13 @@ async def _build_snapshot() -> dict:
         while m <= last_d:
             nxt = date(m.year + m.month // 12, m.month % 12 + 1, 1)
             p, b = period_ret(nxt - timedelta(days=1), m - timedelta(days=1))
-            monthly.append({"portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k], "month": f"{m:%Y-%m}",
+            monthly.append({"portfolioKey": k, "portfolio": _LABELS[k], "month": f"{m:%Y-%m}",
                             "portfolioPct": p, "benchmarkPct": b,
                             "excessPct": _r(p - b) if (p is not None and b is not None) else None})
             m = nxt
         for y in range(launch.year, last_d.year + 1):
             p, b = period_ret(date(y, 12, 31), date(y - 1, 12, 31))
-            yearly.append({"portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k], "year": y,
+            yearly.append({"portfolioKey": k, "portfolio": _LABELS[k], "year": y,
                            "portfolioPct": p, "benchmarkPct": b,
                            "excessPct": _r(p - b) if (p is not None and b is not None) else None,
                            "partialYear": (y == launch.year) or (y == last_d.year)})
@@ -450,7 +485,7 @@ async def _build_snapshot() -> dict:
         "keys": keys, "summary": summary, "holdings": holdings, "realised": realised,
         "monthly": monthly, "yearly": yearly, "ipo": ipo,
         "series": {k: series[k] for k in keys},
-        "labels": {k: BASKET_DISPLAY_NAMES[k] for k in keys},
+        "labels": {k: _LABELS[k] for k in keys},
         "trades": _position_trades(keys, portfolios, bp_all, ca_ev, name_of),
     }
 
@@ -471,7 +506,7 @@ def _position_trades(keys, portfolios, bp_all, ca_ev, name_of) -> list:
                         if dd < ex:
                             f *= fac
                             why.append(f"{t} {ex:%d %b %Y}")
-                    rows.append({"portfolioKey": k, "portfolio": BASKET_DISPLAY_NAMES[k], "nseCode": code,
+                    rows.append({"portfolioKey": k, "portfolio": _LABELS[k], "nseCode": code,
                                  "stockName": name_of(code), "date": _iso(dd), "action": action,
                                  "weightPct": w, "priceAsTraded": _r(raw, 2),
                                  "adjustedPrice": _r(raw / f, 2) if raw else None, "adjustedFor": ", ".join(why)})
@@ -513,7 +548,11 @@ def _filter(request: Request, rows: list) -> list:
     if not p:
         return rows
     want = {x.strip().lower() for x in p.split(",")}
-    return [r for r in rows if r.get("portfolioKey", "").lower() in want or r.get("portfolio", "").lower() in want]
+    def hit(r):
+        k = r.get("portfolioKey", "")
+        names = {k, r.get("portfolio", ""), BASKET_DISPLAY_NAMES.get(k, "")}   # old spelling still accepted
+        return any(n.lower() in want for n in names if n)
+    return [r for r in rows if hit(r)]
 
 
 def _meta(snap):
