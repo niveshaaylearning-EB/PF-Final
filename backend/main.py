@@ -1177,6 +1177,13 @@ def reject_access_request(req_id: int, request: Request, db: Session = Depends(g
 # ── /wp → webportal ASGI sub-app (merged; no separate process) ───────────────
 app.mount('/wp', _wp_module.app)
 
+# Starlette never runs a MOUNTED app's startup handlers, so anything the
+# webportal registers with @app.on_event("startup") is dead in production
+# unless it is started from here.
+@app.on_event("startup")
+async def _wp_start_gains_refresh():
+    await _wp_module._start_gains_refresh()
+
 
 # ── Serve built frontend (production / internal hosting) ─────────────────────
 _DIST = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'dist')
