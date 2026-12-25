@@ -126,6 +126,9 @@ app.include_router(_watchlist_router)
 from company_export import router as _company_export_router
 app.include_router(_company_export_router)
 
+from aif_feed import router as _aif_feed_router
+app.include_router(_aif_feed_router)
+
 
 # Daily smallcase auto-fetch + rebalance CHECK, both at 11:00 (server's local
 # clock), one after the other in the same run:
@@ -308,6 +311,26 @@ async def _smallcase_rebalance_check_loop():
 @app.on_event("startup")
 async def _start_smallcase_rebalance_check():
     asyncio.get_event_loop().create_task(_smallcase_rebalance_check_loop())
+
+
+# The saved P&L statement is derived data; rebuild it once shortly after each
+# start so a change in how it is computed (e.g. realised gains now adjusting
+# lots bought before a split and sold after it) reaches the dashboard without
+# anyone having to press "Refresh".
+async def _refresh_gains_after_start():
+    await asyncio.sleep(60)
+    try:
+        from buy_price_gains import _compute_all_gains
+        from persistence import _save_gains
+        gains = await asyncio.to_thread(_compute_all_gains)
+        await asyncio.to_thread(_save_gains, gains)
+        print("[startup] gains statement rebuilt")
+    except Exception as e:
+        print(f"[startup] gains statement rebuild failed: {e}")
+
+@app.on_event("startup")
+async def _start_gains_refresh():
+    asyncio.get_event_loop().create_task(_refresh_gains_after_start())
 
 
 # ─────────────────────────────────────────────────────────────────────────────

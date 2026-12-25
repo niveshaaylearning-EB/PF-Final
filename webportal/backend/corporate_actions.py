@@ -5,10 +5,10 @@ from buyEvents/buyOHLC. Approved split/bonus/demerger(parent-side) records
 are applied only as a read-time overlay when computing a stock's CURRENT
 weighted-average buy price (see the lazy `_ca_overlay_for` import inside
 calc_buy_price / calc_all_baskets / _recalc_basket_buy_prices in
-buy_price_gains.py). The overlay never mutates stored buyOHLC/buyEvents, so
-already-realized historical gain calculations (FIFO sell math in
-_compute_fifo_gains_for_series) are completely unaffected -- only the "current
-open position" buy price changes, and only after an admin approves it.
+buy_price_gains.py). The overlay never mutates stored buyOHLC/buyEvents.
+Realised gains (_compute_fifo_gains_for_series) adjust only lots bought
+before an ex-date and SOLD on/after it; sales before the ex-date are
+unchanged.
 """
 import asyncio
 import json
@@ -764,6 +764,17 @@ async def update_corporate_action(ca_id: str, request: Request, body: dict = Bod
     return rec
 
 
+def _refresh_saved_gains() -> None:
+    """Realised gains depend on approved splits/bonuses -- rebuild the saved
+    P&L statement after an approval/reversal."""
+    try:
+        from buy_price_gains import _compute_all_gains
+        from persistence import _save_gains
+        _save_gains(_compute_all_gains())
+    except Exception as e:
+        print(f"[corporate_actions] gains refresh failed: {e}")
+
+
 def _invalidate_prices(code: str) -> None:
     """1M / Performance returns apply approved splits/bonuses to Yahoo's bars
     (price_engine._ca_adjust_quote) -- refresh that stock's cached figures."""
@@ -804,6 +815,7 @@ async def approve_corporate_action(ca_id: str, request: Request, background_task
                    {"id": rec["id"], "type": rec["type"], "nseCode": rec["nseCode"]})
 
     background_tasks.add_task(_recalc_basket_buy_prices, rec["basketKey"])
+    background_tasks.add_task(_refresh_saved_gains)
     _invalidate_prices(rec["nseCode"])
     return rec
 
@@ -833,5 +845,6 @@ async def reverse_corporate_action(ca_id: str, request: Request, background_task
     _log_activity("corporate_action_reversed", admin_email, {"id": rec["id"]})
 
     background_tasks.add_task(_recalc_basket_buy_prices, rec["basketKey"])
+    background_tasks.add_task(_refresh_saved_gains)
     _invalidate_prices(rec["nseCode"])
     return rec

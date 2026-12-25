@@ -765,10 +765,18 @@ def _compute_fifo_gains_for_series(
     sell_events: list[tuple[str, float]],
     buy_ohlc: dict,
     sell_ohlc: dict,
+    ca_events: list | None = None,
 ) -> list[dict]:
     """FIFO gain calculation for one buy/sell series.
     Each sell event is matched against the oldest unconsumed buy lots first.
-    Returns a list of per-sell-event records with lot-level breakdown."""
+    Returns a list of per-sell-event records with lot-level breakdown.
+
+    `ca_events` = [(ex_date_ts, factor)] for APPROVED splits/bonuses of this
+    stock. A lot bought BEFORE an ex-date but sold ON/AFTER it is priced at
+    buy_price / factor, so both sides of the trade are on the same share
+    basis (E2E's 10:1 split: a 2024 lot at Rs 2,568 sold in Dec 2026 at
+    Rs 451.6 was reported as -82%, really +76%). Sales before the ex-date are
+    untouched. The as-traded price is kept in the lot's buyPriceAsTraded."""
     if not buy_events or not sell_events:
         return []
 
@@ -794,16 +802,29 @@ def _compute_fifo_gains_for_series(
             remaining = round(remaining - take, 6)
 
             buy_price = lot["price"]
+            adj_note = None
+            if buy_price and ca_events:
+                lot_ts, sell_ts = _date_to_ts(lot["date"]), _date_to_ts(sell_date)
+                div = 1.0
+                for ex_ts, factor in ca_events:
+                    if lot_ts < ex_ts <= sell_ts:
+                        div *= factor
+                if div != 1.0:
+                    adj_note = buy_price
+                    buy_price = round(buy_price / div, 4)
             gain_pct = None
             if buy_price and sell_price and buy_price > 0:
                 gain_pct = round((sell_price - buy_price) / buy_price * 100, 2)
 
-            lots.append({
+            lot_rec = {
                 "buyDate":  lot["date"],
                 "weight":   round(take, 4),
                 "buyPrice": buy_price,
                 "gainPct":  gain_pct,
-            })
+            }
+            if adj_note is not None:
+                lot_rec["buyPriceAsTraded"] = adj_note
+            lots.append(lot_rec)
 
         valid = [l for l in lots if l["gainPct"] is not None]
         total_w = sum(l["weight"] for l in valid)
@@ -904,6 +925,23 @@ def _compute_all_gains() -> dict:
     bp_data = _load_buy_price_data()
     result: dict = {}
 
+    # Approved splits/bonuses per stock (a split is a property of the stock,
+    # so use every basket's record for it, de-duplicated by ex-date).
+    ca_by_code: dict = {}
+    try:
+        from corporate_actions import _load_ca, _factor  # lazy: avoids circular import
+        seen = set()
+        for rec in _load_ca():
+            if rec.get("status") != "approved" or rec.get("type") not in ("split", "bonus"):
+                continue
+            key_ = (rec["nseCode"], rec["exDate"])
+            if key_ in seen:
+                continue
+            seen.add(key_)
+            ca_by_code.setdefault(rec["nseCode"], []).append((_date_to_ts(rec["exDate"]), _factor(rec)))
+    except Exception as e:
+        print(f"[gains] corporate actions unavailable, realised gains unadjusted: {e}")
+
     for basket_key in BASKET_DISPLAY_NAMES:
         basket_bp = bp_data.get(basket_key, {})
         basket_result: dict = {}
@@ -917,11 +955,12 @@ def _compute_all_gains() -> dict:
             sell_ohlc   = det.get("sellOHLC") or {}
 
             # All baskets now store delta weights in buyEvents
+            ca_ev = ca_by_code.get(nse)
             prev_gains = _compute_fifo_gains_for_series(
-                prev_buy_ev, prev_sell_ev, buy_ohlc, sell_ohlc
+                prev_buy_ev, prev_sell_ev, buy_ohlc, sell_ohlc, ca_ev
             )
             curr_gains = _compute_fifo_gains_for_series(
-                buy_ev, sell_ev, buy_ohlc, sell_ohlc
+                buy_ev, sell_ev, buy_ohlc, sell_ohlc, ca_ev
             )
 
             if prev_gains or curr_gains:

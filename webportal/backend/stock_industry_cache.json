@@ -1,0 +1,467 @@
+{
+ "544531": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": "True Colors Ltd"
+ },
+ "AARTIPHARM": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "ACUTAAS": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "AEROFLEX": {
+  "broad": "Industrial Products",
+  "industry": "Iron & Steel Products",
+  "name": null
+ },
+ "ASTRAMICRO": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "ATHERENERG": {
+  "broad": "Automobiles",
+  "industry": "2/3 Wheelers",
+  "name": null
+ },
+ "AVALON": {
+  "broad": "Electrical Equipment",
+  "industry": "Other Electrical Equipment",
+  "name": null
+ },
+ "AVANTEL": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "AZAD": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "BONFIG": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "BORORENEW": {
+  "broad": "Industrial Products",
+  "industry": "Glass - Industrial",
+  "name": null
+ },
+ "BPLPHARMA": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "CENTUM": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "CMRGREEN": {
+  "broad": "Industrial Products",
+  "industry": "Aluminium, Copper & Zinc Products",
+  "name": "CMR Green Technologies Ltd"
+ },
+ "CPPLUS": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "DANISH": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": "Danish Power Ltd"
+ },
+ "DATAPATTNS": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "DEEDEV": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "DHOOTTRANS": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "E2E": {
+  "broad": "IT - Services",
+  "industry": "IT Enabled Services",
+  "name": null
+ },
+ "EBGNG": {
+  "broad": "IT - Hardware",
+  "industry": "Computers Hardware & Equipments",
+  "name": "GNG Electronics Ltd"
+ },
+ "EMMVEE": {
+  "broad": "Electrical Equipment",
+  "industry": "Other Electrical Equipment",
+  "name": "Emmvee Photovoltaic Power Ltd"
+ },
+ "ENRIN": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "ESDS": {
+  "broad": "IT - Services",
+  "industry": "IT Enabled Services",
+  "name": "ESDS Software Solution Ltd"
+ },
+ "ETERNAL": {
+  "broad": "Retailing",
+  "industry": "E-Retail/ E-Commerce",
+  "name": null
+ },
+ "ETHOSLTD": {
+  "broad": "Consumer Durables",
+  "industry": "Gems, Jewellery And Watches",
+  "name": null
+ },
+ "EXICOM": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "FAZE3Q": {
+  "broad": "Textiles & Apparels",
+  "industry": "Other Textile Products",
+  "name": null
+ },
+ "FLUOROCHEM": {
+  "broad": "Chemicals & Petrochemicals",
+  "industry": "Specialty Chemicals",
+  "name": null
+ },
+ "GCHOTELS": {
+  "broad": "Leisure Services",
+  "industry": "Hotels & Resorts",
+  "name": "Grand Continent Hotels Ltd"
+ },
+ "GOKEX": {
+  "broad": "Textiles & Apparels",
+  "industry": "Garments & Apparels",
+  "name": null
+ },
+ "GREAVESCOT": {
+  "broad": "Industrial Products",
+  "industry": "Compressors, Pumps & Diesel Engines",
+  "name": null
+ },
+ "GRWRHITECH": {
+  "broad": "Industrial Products",
+  "industry": "Plastic Products - Industrial",
+  "name": null
+ },
+ "HBLENGINE": {
+  "broad": "Industrial Products",
+  "industry": "Other Industrial Products",
+  "name": null
+ },
+ "HLEGLAS": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "IDEAFORGE": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "IGIL": {
+  "broad": "Commercial Services & Supplies",
+  "industry": "Diversified Commercial Services",
+  "name": null
+ },
+ "INDOMIM": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": "Indo-MIM Ltd"
+ },
+ "INDSWFTLAB": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "INOXINDIA": {
+  "broad": "Industrial Products",
+  "industry": "Other Industrial Products",
+  "name": null
+ },
+ "JASH": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "JYOTICNC": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "KDDL": {
+  "broad": "Consumer Durables",
+  "industry": "Gems, Jewellery And Watches",
+  "name": null
+ },
+ "KPL": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "KUSUMGAR": {
+  "broad": "Textiles & Apparels",
+  "industry": "Other Textile Products",
+  "name": "Kusumgar Ltd"
+ },
+ "MANINDS": {
+  "broad": "Industrial Products",
+  "industry": "Iron & Steel Products",
+  "name": null
+ },
+ "MANORAMA": {
+  "broad": "Food Products",
+  "industry": "Other Food Products",
+  "name": null
+ },
+ "MEESHO": {
+  "broad": "Retailing",
+  "industry": "E-Retail/ E-Commerce",
+  "name": null
+ },
+ "MOLBIO": {
+  "broad": "Healthcare Equipment & Supplies",
+  "industry": "Medical Equipment & Supplies",
+  "name": null
+ },
+ "MSUMI": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "NEOGEN": {
+  "broad": "Chemicals & Petrochemicals",
+  "industry": "Specialty Chemicals",
+  "name": null
+ },
+ "NETWEB": {
+  "broad": "IT - Services",
+  "industry": "IT Enabled Services",
+  "name": null
+ },
+ "NPST": {
+  "broad": "Financial Technology (Fintech)",
+  "industry": "Financial Technology (Fintech)",
+  "name": null
+ },
+ "OMNI": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "ORCHPHARMA": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "PARAGMILK": {
+  "broad": "Food Products",
+  "industry": "Dairy Products",
+  "name": null
+ },
+ "PARAS": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "POCL": {
+  "broad": "Diversified Metals",
+  "industry": "Diversified Metals",
+  "name": null
+ },
+ "PRIVISCL": {
+  "broad": "Chemicals & Petrochemicals",
+  "industry": "Specialty Chemicals",
+  "name": null
+ },
+ "QPOWER": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "RACLGEAR": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "REDINGTON": {
+  "broad": "Commercial Services & Supplies",
+  "industry": "Trading & Distributors",
+  "name": null
+ },
+ "RKFORGE": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "ROLEXRINGS": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "RPTECH": {
+  "broad": "IT - Hardware",
+  "industry": "Computers Hardware & Equipments",
+  "name": null
+ },
+ "SAILIFE": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "SAKAR": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "SAMBHV": {
+  "broad": "Industrial Products",
+  "industry": "Iron & Steel Products",
+  "name": "Sambhv Steel Tubes Ltd"
+ },
+ "SANGHVIMOV": {
+  "broad": "Commercial Services & Supplies",
+  "industry": "Diversified Commercial Services",
+  "name": null
+ },
+ "SANSERA": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "SASKEN": {
+  "broad": "IT - Services",
+  "industry": "IT Enabled Services",
+  "name": null
+ },
+ "SBCL": {
+  "broad": "Industrial Products",
+  "industry": "Iron & Steel Products",
+  "name": null
+ },
+ "SEDEMAC": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "SHADOWFAX": {
+  "broad": "Transport Services",
+  "industry": "Logistics Solution Provider",
+  "name": null
+ },
+ "SHILPAMED": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "SHIPROCKET": {
+  "broad": "Retailing",
+  "industry": "E-Retail/ E-Commerce",
+  "name": "Shiprocket Ltd"
+ },
+ "SMSPHARMA": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": null
+ },
+ "SMT": {
+  "broad": "Healthcare Equipment & Supplies",
+  "industry": "Medical Equipment & Supplies",
+  "name": null
+ },
+ "SSWL": {
+  "broad": "Auto Components",
+  "industry": "Auto Components & Equipments",
+  "name": null
+ },
+ "STEAMHOUSE": {
+  "broad": "Chemicals & Petrochemicals",
+  "industry": "Industrial Gases",
+  "name": null
+ },
+ "STLTECH": {
+  "broad": "Telecom -  Equipment & Accessories",
+  "industry": "Telecom -  Equipment & Accessories",
+  "name": null
+ },
+ "SUDEEPPHRM": {
+  "broad": "Chemicals & Petrochemicals",
+  "industry": "Specialty Chemicals",
+  "name": null
+ },
+ "SYMBIOTEC": {
+  "broad": "Pharmaceuticals & Biotechnology",
+  "industry": "Pharmaceuticals",
+  "name": "Symbiotec Pharmalab Ltd"
+ },
+ "SYRMA": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "TDPOWERSYS": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "TEMPSENS": {
+  "broad": "Industrial Manufacturing",
+  "industry": "Industrial Products",
+  "name": null
+ },
+ "TIMEX": {
+  "broad": "Consumer Durables",
+  "industry": "Gems, Jewellery And Watches",
+  "name": null
+ },
+ "TONBO": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "TRITURBINE": {
+  "broad": "Electrical Equipment",
+  "industry": "Heavy Electrical Equipment",
+  "name": null
+ },
+ "UNIMECH": {
+  "broad": "Aerospace & Defense",
+  "industry": "Aerospace & Defense",
+  "name": null
+ },
+ "URBANCO": {
+  "broad": "Retailing",
+  "industry": "E-Retail/ E-Commerce",
+  "name": null
+ },
+ "WAAREEENER": {
+  "broad": "Electrical Equipment",
+  "industry": "Other Electrical Equipment",
+  "name": "Waaree Energies Ltd"
+ },
+ "XPROINDIA": {
+  "broad": "Industrial Products",
+  "industry": "Packaging",
+  "name": null
+ }
+}
