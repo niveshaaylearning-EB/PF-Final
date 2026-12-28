@@ -7,7 +7,7 @@ changes any data.
 /api/v2/enabled   -> {"enabled": bool} for the logged-in user
 /api/v2/overview  -> everything the new overview, basket pages, top index
                      strip and welcome animation read
-/api/v2/parrva-returns -> PaRRVA-verified basket returns (hand-updated file)
+/api/v2/parrva-returns -> PaRRVA-verified basket returns (the Comparison page's uploaded report)
 
 It only combines data the app already has:
   * basket holdings + weights + CMP + return since buy: the same
@@ -172,21 +172,38 @@ def v2_enabled(request: Request):
     return {"enabled": _is_v2(request)}
 
 
-_PARRVA_FILE = Path(__file__).resolve().parents[1] / "parrva_verified_returns.json"
+def _nice_date(iso):
+    try:
+        return datetime.strptime(iso, "%Y-%m-%d").strftime("%d %b %Y").lstrip("0")
+    except (TypeError, ValueError):
+        return iso
 
 
 @router.get("/api/v2/parrva-returns")
 def v2_parrva_returns(request: Request):
-    """PaRRVA-verified basket returns (percent), as last supplied -- a committed
-    file updated by hand, so the figures are exactly the verified ones."""
+    """PaRRVA-verified basket returns (percent) from the report last uploaded on
+    the Comparison page (PaRRVA Verified Returns tab) -- one source for both, so
+    uploading a new report updates the cover too. Only our own baskets; all of
+    them, never a selection (SEBI)."""
     _require_v2(request)
-    import json
-    try:
-        data = json.loads(_PARRVA_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        data = {}
-    return {"asOf": data.get("asOf"), "inception": data.get("inception"),
-            "returns": data.get("returns") or {}}
+    from routers.actual_portfolio_bridge import _WP_BASKET_LABELS
+    from routers.parrva import _DATA_FILE, _KEY
+    from common import pg_store as _pg
+    data = _pg.load_json(_KEY, _DATA_FILE, None) or {}
+    by_name = {v: k for k, v in _WP_BASKET_LABELS.items()}
+    by_name["Trends Triology"] = "Trends_Triology"   # reports parsed before the spelling fix
+    returns, starts = {}, set()
+    for p in data.get("portfolios") or []:
+        key = by_name.get(p.get("basket") or "")
+        ret = (p.get("metrics") or {}).get("return") or {}
+        if not key or not ret:
+            continue
+        returns[key] = {k: v for k, v in ret.items() if v is not None}
+        if p.get("inception"):
+            starts.add(p["inception"])
+    return {"asOf": _nice_date(data.get("asOn")) if data.get("asOn") else None,
+            "inception": _nice_date(starts.pop()) if len(starts) == 1 else None,
+            "returns": returns}
 
 
 @router.get("/api/v2/overview")

@@ -22,7 +22,7 @@ const METRICS = [
 const WHEN = { m1: 'last month', m3: 'last 3 months', m6: 'last 6 months', y1: 'last year', max: 'since inception' };
 // always opens on PaRRVA verified, since inception; a tab or period picked is not remembered
 const OLD_KEYS = ['v2_launch_metric', 'v2_launch_metric2', 'v2_launch_source'];
-// PaRRVA-verified figures come from a hand-updated file (percent), keyed by period;
+// PaRRVA-verified figures (percent) come from the report uploaded on the Comparison page, keyed by period;
 // the verified tab offers only the periods that file actually has
 const VERIFIED_PERIOD = { m1: '1M', m3: '3M', m6: '6M', y1: '1Y', max: 'SI' };
 const GAP = 0.85;      // seconds between launches
