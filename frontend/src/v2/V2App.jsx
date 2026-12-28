@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   LayoutDashboard, BarChart2, Calendar, Briefcase, Swords, Activity, Search, Target,
-  ShieldCheck, FileText, Users, Sun, Moon, Waves, LogOut, User, ArrowLeftRight, Menu, ChevronsLeft, ChevronsRight,
+  ShieldCheck, FileText, Users, Sun, Moon, Waves, LogOut, User, ArrowLeftRight, Menu, ChevronsLeft, ChevronsRight, Microscope,
 } from 'lucide-react';
 import { API_ROOT } from '../config.js';
 import { clearAllTokens, getEmail, getFirstName, isAdmin } from '../utils/auth.js';
@@ -100,6 +100,7 @@ export default function V2App({ children }) {
       { group: 'Research', to: '/actual?wp=/competitor-analysis', label: 'Competitor Analysis', icon: Swords },
       { group: 'Research', to: '/simulator', label: 'Simulator', icon: Activity },
       { group: 'Research', to: '/screener', label: 'Screener', icon: Search },
+      { group: 'Research', to: '/basket-analyser', label: 'Basket analyser', icon: Microscope },
     ];
     if (admin) {
       p.push(

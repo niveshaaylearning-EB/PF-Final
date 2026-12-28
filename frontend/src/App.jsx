@@ -45,6 +45,7 @@ const ActualPortfolio     = lazy(() => import('./pages/ActualPortfolio'));
 const SimulatorPortfolio  = lazy(() => import('./pages/SimulatorPortfolio'));
 const ScreenerData        = lazy(() => import('./pages/ScreenerData'));
 const BasketComparison    = lazy(() => import('./pages/BasketComparison'));
+const BasketAnalyser      = lazy(() => import('./pages/BasketAnalyser'));
 const LoginPage           = lazy(() => import('./pages/LoginPage'));
 const AdminBacklog        = lazy(() => import('./pages/AdminBacklog'));
 const AdminSimulators     = lazy(() => import('./pages/AdminSimulators'));
@@ -204,6 +205,9 @@ function AppRoutes({ v2 = false }) {
             } />
             <Route path="/screener" element={
               <ProtectedRoute><ScreenerData /></ProtectedRoute>
+            } />
+            <Route path="/basket-analyser" element={
+              <ProtectedRoute><BasketAnalyser /></ProtectedRoute>
             } />
             <Route path="/comparison" element={
               <ProtectedRoute><BasketComparison /></ProtectedRoute>

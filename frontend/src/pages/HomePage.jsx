@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { TrendingUp, Activity, Search, BarChart2, AlertTriangle, Target, ShieldCheck, Calendar, Users, X, Swords, FileText } from 'lucide-react';
+import { TrendingUp, Activity, Search, BarChart2, AlertTriangle, Target, ShieldCheck, Calendar, Users, X, Swords, FileText, Microscope } from 'lucide-react';
 import axios from 'axios';
 import { isAdmin, getEmail, getFirstName } from '../utils/auth';
 
@@ -383,6 +383,16 @@ function HomePage() {
             <h2 style={{ color: 'var(--text-main)', marginBottom: '10px' }}>Screener Data</h2>
             <p style={{ color: 'var(--text-muted)', lineHeight: 1.65 }}>
               Browse all portfolio stocks and jump directly to Screener.in for deep fundamental analysis on any holding.
+            </p>
+          </Link>
+
+          <Link to="/basket-analyser" style={{ textDecoration: 'none' }} className="glass-panel home-card home-card-d3">
+            <div style={{ background: 'rgba(231,201,139,0.12)', padding: '16px', borderRadius: '12px', display: 'inline-block', marginBottom: '16px', boxShadow: '0 0 20px rgba(231,201,139,0.15)' }}>
+              <Microscope color="#E7C98B" size={28} />
+            </div>
+            <h2 style={{ color: 'var(--text-main)', marginBottom: '10px' }}>Basket Analyser</h2>
+            <p style={{ color: 'var(--text-muted)', lineHeight: 1.65 }}>
+              Our baskets, alone or combined, against any mutual fund, PMS strategy or index: returns, risk, drawdowns, rolling returns, SIP and more.
             </p>
           </Link>
 

@@ -81,3 +81,8 @@ backend/portfolio.db.bak-*
 # Daily update recipients (names, mobiles, emails) + last-send status -- personal data, never commit
 backend/daily_update_recipients.json
 backend/daily_update_status.json
+
+# Basket analyser: APMI monthly PMS figures fetched so far (Postgres on prod)
+backend/analyser_pms_history.json
+backend/analyser_mf_index.json
+backend/analyser_pms_desc.json

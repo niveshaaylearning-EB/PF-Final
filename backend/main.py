@@ -915,6 +915,11 @@ app.include_router(_parrva_router)
 from routers.daily_updates import router as _daily_updates_router
 app.include_router(_daily_updates_router)
 
+from routers.basket_analyser import router as _basket_analyser_router
+app.include_router(_basket_analyser_router)
+from routers.analyser_holdings import router as _analyser_holdings_router
+app.include_router(_analyser_holdings_router)
+
 # "New look" (v2) UI -- offered only to V2_UI_USERS (.env), or to the main admin when that is unset
 try:
     from routers.v2_overview import router as _v2_router
