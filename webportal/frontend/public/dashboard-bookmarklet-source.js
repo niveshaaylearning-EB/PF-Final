@@ -51,6 +51,7 @@
     "NVNTNM_0001": "nirivantes_techwave",
     "CAPIMO_0001": "caprize_earnings_momentum",
     "CAPINM_0001": "caprize_midcap_smallcap",
+    "QURENM_0003": "quantace_made_in_india",
   };
 
   function banner(text, ok) {

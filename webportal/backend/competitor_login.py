@@ -1,4 +1,4 @@
-"""Server-side Playwright automation for the 8 tracked competitor
+"""Server-side Playwright automation for the 9 tracked competitor
 smallcases -- mirrors smallcase_login.py's mechanics exactly (own browser
 profile/session/lock, same cwd-dependent proxy pattern, see that module's
 docstring for the full story), against the SEPARATE competitor account
@@ -279,6 +279,7 @@ COMPETITOR_SMALLCASE_MAP = {
     "nirivantes_techwave":       {"scid": "NVNTNM_0001", "label": "Nirivantes TechWave Select Theme",           "manager": "NIRIVANTES RESEARCH"},
     "caprize_earnings_momentum": {"scid": "CAPIMO_0001", "label": "Caprize Earnings Momentum Portfolio Fundamental", "manager": "Caprize Investment Managers"},
     "caprize_midcap_smallcap":   {"scid": "CAPINM_0001", "label": "Midcap and Smallcap - Portfolio Size Model",  "manager": "Caprize Investment Managers"},
+    "quantace_made_in_india":    {"scid": "QURENM_0003", "label": "Made in India Theme",                        "manager": "Quantace Research"},
 }
 
 
