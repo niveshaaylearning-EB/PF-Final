@@ -19,7 +19,7 @@ _BASKET_ALERT_KEYS = {
     'Mid_Small_Cap': 'Mid & Small Cap',
     'Green_Energy':  'Green Energy',
     'IPO_Basket':    'IPO Basket',
-    'Trends_Triology': 'Trends Triology',
+    'Trends_Triology': 'Trends Trilogy',
     'Techstack':     'Techstack',
     'Make_in_India': 'Make in India',
     'Consumer_Trends': 'Consumer Trends',

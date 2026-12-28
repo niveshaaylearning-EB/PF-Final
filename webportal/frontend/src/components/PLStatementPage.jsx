@@ -20,7 +20,7 @@ const BASKET_OPTIONS = [
   { key: 'Green_Energy',    label: 'Green Energy'     },
   { key: 'Mid_Small_Cap',   label: 'Mid & Small Cap'  },
   { key: 'IPO_Basket',      label: 'IPO Basket'       },
-  { key: 'Trends_Triology', label: 'Trends Triology'  },
+  { key: 'Trends_Triology', label: 'Trends Trilogy'   },
   { key: 'Techstack',       label: 'Techstack'        },
   { key: 'Make_in_India',   label: 'Make in India'    },
   { key: 'Consumer_Trends', label: 'Consumer Trends'  },

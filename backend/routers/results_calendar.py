@@ -52,7 +52,8 @@ def _classify_corporate_action(subject: str) -> str:
 # in two different portfolios (e.g. "Tech Stack, Techstack").
 _LEGACY_BASKET_NAME_ALIASES = {
     "Tech Stack":  "Techstack",
-    "Trends Trio": "Trends Triology",
+    "Trends Trio": "Trends Trilogy",
+    "Trends Triology": "Trends Trilogy",
     "Mid & Small": "Mid & Small Cap",
 }
 

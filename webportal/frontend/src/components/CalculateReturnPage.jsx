@@ -28,7 +28,7 @@ const BASKET_LABELS = {
   Mid_Small_Cap:   'Mid & Small Cap',
   Consumer_Trends: 'Consumer Trends',
   IPO_Basket:      'IPO Basket',
-  Trends_Triology: 'Trends Triology',
+  Trends_Triology: 'Trends Trilogy',
   Techstack:       'Techstack',
   Make_in_India:   'Make in India',
 };

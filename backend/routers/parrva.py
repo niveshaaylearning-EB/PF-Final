@@ -43,7 +43,7 @@ _NAME_MAP = [
     ("green energy",     "Green Energy"),
     ("mid and small cap", "Mid & Small Cap"),
     ("ipo basket",       "IPO Basket"),
-    ("trends trilogy",   "Trends Triology"),
+    ("trends trilogy",   "Trends Trilogy"),
     ("techstack",        "Techstack"),
     ("make in india",    "Make in India"),
     ("consumer trends",  "Consumer Trends"),
@@ -195,6 +195,9 @@ def get_parrva():
     data = _pg.load_json(_KEY, _DATA_FILE, None)
     if not data:
         return {"available": False}
+    for p in data.get("portfolios") or []:   # reports parsed before the spelling fix
+        if p.get("basket") == "Trends Triology":
+            p["basket"] = "Trends Trilogy"
     return {"available": True, **data, "hasPdf": (_PDF_DIR / _PDF_NAME).exists()}
 
 

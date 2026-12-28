@@ -100,7 +100,7 @@ BASKET_DISPLAY_NAMES = {
     "Green_Energy":        "Green Energy",
     "Mid_Small_Cap":       "Mid & Small Cap",
     "IPO_Basket":          "IPO Basket",
-    "Trends_Triology":     "Trends Triology",
+    "Trends_Triology":     "Trends Trilogy",
     "Techstack":           "Techstack",
     "Make_in_India":       "Make in India",
     "Consumer_Trends":     "Consumer Trends",
