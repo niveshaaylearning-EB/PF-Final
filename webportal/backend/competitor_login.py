@@ -192,13 +192,24 @@ async def _start_login_locked(phone: str) -> dict:
         return {"ok": False, "error": "Could not find the phone number field."}
     await phone_input.fill(phone)
 
-    ancestor = phone_input.locator("xpath=ancestor::*[contains(@class, 'Modal-module')]").first
-    class_attr = await ancestor.get_attribute("class") or ""
-    modal_token = next((c for c in class_attr.split() if "Modal-module" in c), None)
-    if modal_token:
-        _login_modal = page.locator(f".{modal_token}").first
-    else:
-        _login_modal = ancestor
+    # smallcase renames its CSS-module classes from time to time (Dec 2026: no
+    # 'Modal-module' ancestor any more, and get_attribute() on a missing element
+    # just hung for 30s). Check each candidate exists first; if none does, use the
+    # whole page -- the OTP inputs have their own data-testid, so that still works.
+    _login_modal = page.locator("body")
+    for xp in ("ancestor::*[contains(@class, 'Modal-module')]",
+               "ancestor::*[@role='dialog' or @aria-modal='true']",
+               "ancestor::*[contains(translate(@class, 'MODAL', 'modal'), 'modal')]"):
+        ancestor = phone_input.locator(f"xpath={xp}").first
+        if await ancestor.count() == 0:
+            continue
+        class_attr = await ancestor.get_attribute("class", timeout=3000) or ""
+        # pin it by its own class name: the phone field (and so any locator chained
+        # through it) disappears from the DOM when smallcase swaps in the OTP step
+        modal_token = (next((c for c in class_attr.split() if "Modal-module" in c), None)
+                       or next((c for c in class_attr.split() if "modal" in c.lower()), None))
+        _login_modal = page.locator(f'[class~="{modal_token}"]').first if modal_token else ancestor
+        break
 
     get_otp_btn = page.locator("button:has-text('Get OTP')").first
     if await get_otp_btn.count() == 0:
