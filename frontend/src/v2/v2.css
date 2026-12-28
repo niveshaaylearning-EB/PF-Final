@@ -170,6 +170,40 @@ table.v2t td a.nm{color:var(--ink);font-weight:500;cursor:pointer;text-decoratio
 
 /* the cover's host */
 .v2-coverwrap{margin:-6px 0 0}
+/* "Launch order" over the Overview cover (V2Launch.jsx) */
+.v2-coverhost{position:relative}
+.v2-launch{position:absolute;z-index:4;pointer-events:none;border-radius:16px;overflow:hidden}
+.v2-launch[hidden]{display:none}
+.v2-launch-cv{position:absolute;inset:0}
+.v2-launch-board{position:absolute;left:18px;bottom:52px;width:262px;max-height:calc(100% - 150px);overflow:auto;scrollbar-width:none;pointer-events:auto;padding:10px 10px 8px;border-radius:10px;background:rgba(6,8,18,.5);backdrop-filter:blur(3px);border:1px solid rgba(231,201,139,.16);color:rgba(243,239,228,.85);font-size:12px}
+.v2-launch-board .lh{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(231,201,139,.88);margin-bottom:6px}
+.v2-launch-board .lh button{background:none;border:0;color:rgba(231,201,139,.75);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
+.v2-launch-board .lh button:hover{color:#fff}
+.v2-launch-board .ls{display:flex;margin-bottom:6px;border:1px solid rgba(231,201,139,.22);border-radius:8px;overflow:hidden}
+.v2-launch-board .ls button{flex:1;font:inherit;font-size:11px;padding:4px 4px;background:none;border:0;color:rgba(243,239,228,.65);cursor:pointer}
+.v2-launch-board .ls button+button{border-left:1px solid rgba(231,201,139,.22)}
+.v2-launch-board .ls button.on{background:rgba(231,201,139,.16);color:#F7F1E2;font-weight:600}
+.v2-launch-board .lm{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.v2-launch-board .lm button{flex:1 0 auto;font:inherit;font-size:11px;color:rgba(243,239,228,.7);background:rgba(255,255,255,.04);border:1px solid rgba(231,201,139,.18);border-radius:999px;padding:2px 6px;cursor:pointer}
+.v2-launch-board .lm button.on{color:#0B0D18;background:rgba(231,201,139,.92);border-color:transparent;font-weight:600}
+.v2-launch-board .lr{display:grid;grid-template-columns:16px 31px minmax(0,1fr) 62px;align-items:center;column-gap:6px;padding:2px 4px;border-radius:6px;cursor:pointer}
+.v2-launch-board .lr:hover{background:rgba(231,201,139,.12)}
+.v2-launch-board .lr em{font-style:normal;font-weight:650;color:rgba(231,201,139,.8);font-variant-numeric:tabular-nums;text-align:right}
+.v2-launch-board .lr canvas{width:31px;height:20px;opacity:0;transition:opacity .25s}
+.v2-launch-board .lr span,.v2-launch-board .lr b,.v2-launch-board .lr em{opacity:0;transform:translateX(10px);transition:opacity .45s ease,transform .45s ease}
+.v2-launch-board .lr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v2-launch-board .lr b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.v2-launch-board .lr b.up{color:#5BD39A} .v2-launch-board .lr b.dn{color:#F28A82}
+.v2-launch-board .lr.in canvas,.v2-launch-board .lr.in span,.v2-launch-board .lr.in b,.v2-launch-board .lr.in em{opacity:1;transform:none}
+.v2-launch-board .lr.top.in{background:linear-gradient(90deg,rgba(231,201,139,.2),rgba(231,201,139,.04));box-shadow:inset 0 0 0 1px rgba(231,201,139,.3)}
+.v2-launch-board .lr.top.in span{color:#fff;font-weight:600}
+.v2-launch-board .lr.cash{margin-top:3px;border-top:1px solid rgba(243,239,228,.08);border-radius:0 0 6px 6px}
+.v2-launch-board .lr.cash b{color:rgba(231,201,139,.95)}
+.v2-launch-board .lw{padding:6px 4px;color:rgba(243,239,228,.5)}
+.v2-launch-board .lf{margin-top:5px;font-size:10.5px;color:rgba(243,239,228,.45);text-align:right}
+/* the ranked list replaces the cover's own legend (kept invisible: its pictures and orbit hover are reused) */
+.v2-coverhost .cover .cv-leg{visibility:hidden}
+@media (max-width:760px){.v2-launch{display:none}}
 .v2-coveroff{font-size:12px;color:var(--ink3);margin:-6px 0 12px}
 .v2-coveroff button{border:0;background:none;color:var(--accent2);cursor:pointer;font:12px var(--font);padding:0}
 

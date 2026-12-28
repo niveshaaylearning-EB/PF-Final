@@ -4,6 +4,7 @@ import { RefreshCw, Sparkles } from 'lucide-react';
 import { useOverview, usePeriods, useResults, useAlerts } from './useOverview.js';
 import { coverData, mountEarthCover, stopEarthCover, coverIsOff, setCoverOn, showWelcome } from './legacy.js';
 import Treemap from './Treemap.jsx';
+import LaunchOrder from './V2Launch.jsx';
 import { pct, spct, px, cls, shortName, fmtDate } from './fmt.js';
 
 const todayIso = () => new Date(Date.now() + (new Date().getTimezoneOffset() + 330) * 60000).toISOString().slice(0, 10);
@@ -26,7 +27,13 @@ export function EarthCover({ ov, onlyKey, kind }) {
   if (off) {
     return <div className="v2-coveroff"><button onClick={() => setCoverOn(kind)}>Show the Earth cover</button></div>;
   }
-  return <div className="v2-coverwrap" ref={wrap} />;
+  if (kind !== 'fund' || onlyKey) return <div className="v2-coverwrap" ref={wrap} />;
+  return (
+    <div className="v2-coverhost">
+      <div className="v2-coverwrap" ref={wrap} />
+      <LaunchOrder ov={ov} wrapRef={wrap} />
+    </div>
+  );
 }
 
 // ── diverging bars: biggest up and down moves ──────────────────────────────

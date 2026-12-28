@@ -7,6 +7,7 @@ changes any data.
 /api/v2/enabled   -> {"enabled": bool} for the logged-in user
 /api/v2/overview  -> everything the new overview, basket pages, top index
                      strip and welcome animation read
+/api/v2/parrva-returns -> PaRRVA-verified basket returns (hand-updated file)
 
 It only combines data the app already has:
   * basket holdings + weights + CMP + return since buy: the same
@@ -169,6 +170,23 @@ def _market_open_now() -> bool:
 @router.get("/api/v2/enabled")
 def v2_enabled(request: Request):
     return {"enabled": _is_v2(request)}
+
+
+_PARRVA_FILE = Path(__file__).resolve().parents[1] / "parrva_verified_returns.json"
+
+
+@router.get("/api/v2/parrva-returns")
+def v2_parrva_returns(request: Request):
+    """PaRRVA-verified basket returns (percent), as last supplied -- a committed
+    file updated by hand, so the figures are exactly the verified ones."""
+    _require_v2(request)
+    import json
+    try:
+        data = json.loads(_PARRVA_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    return {"asOf": data.get("asOf"), "inception": data.get("inception"),
+            "returns": data.get("returns") or {}}
 
 
 @router.get("/api/v2/overview")

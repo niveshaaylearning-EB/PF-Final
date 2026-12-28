@@ -63,6 +63,10 @@ function installHelpers() {
     },
     V2_EARTH: { 'earth-day.jpg': earthDay, 'earth-night.jpg': earthNight, 'earth-topo.jpg': earthTopo, 'earth-water.jpg': earthWater },
     V2_SHARE: 'of all baskets',
+    // short basket names written on the orbits of the all-baskets cover
+    V2_RING_LABEL: name => ({ 'Mid & Small Cap': 'Mid & Small', 'Green Energy': 'Green Energy', 'Trends Triology': 'Trilogy',
+      'Trends Trilogy': 'Trilogy', 'Techstack': 'Techstack', 'Make in India': 'Make in India', 'Consumer Trends': 'Consumer',
+      'IPO Basket': 'IPO' }[name] || name),
     V2_CASH_TXT: v => ((v || 0) / PSEUDO_AUM * 100).toFixed(1) + '% cash',
     V2_SPLASH_FIG: (el, f) => {
       const t = f.totals || {};
@@ -131,7 +135,7 @@ export function coverData(ov, onlyKey) {
       holdings.push({ symbol: h.code, ticker: h.code, name: h.name, sector: b.name, wt: h.wt / n,
         bwt: onlyKey ? undefined : h.wt, value: (h.wt / n) * PSEUDO_AUM, dayPct: h.dayPct, nBooks: 0 });
     });
-    // fund view: each basket's own cash weight (e.g. 8.0% of Trends Triology), not divided
+    // fund view: each basket's own cash weight (e.g. 8.0% of Trends Trilogy), not divided
     if (b.cashWt > 0) cashBy.push([b.name, (onlyKey ? b.cashWt / n : b.cashWt) * PSEUDO_AUM]);
   });
   const label = ov?.session?.live ? 'today' : (ov?.session?.label || 'today').replace(' close', '');

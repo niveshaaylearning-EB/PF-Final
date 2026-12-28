@@ -473,6 +473,42 @@ function coverDraw(box, d, again) {
   const star = () => {                                      // the orrery's centre when the Earth cannot be drawn
     const r = RE; let q = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 2.4); q.addColorStop(0, 'rgba(255,220,150,.5)'); q.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r * 2.4, 0, 6.283); g.fill();
     q = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r); q.addColorStop(0, '#FFF8E4'); q.addColorStop(0.5, '#F7C873'); q.addColorStop(1, '#C9762B'); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.fill(); };
+  // [v2] each orbit's basket name, placed once at a clear spot on its near half (off the globe, the title and the list)
+  let tags = null;
+  const ringTags = focus => {
+    if (!window.V2_RING_LABEL || d.kind !== 'fund') return;   // all-baskets cover only
+    const font = `650 9.5px ${FF}`;
+    g.font = font; if ('letterSpacing' in g) g.letterSpacing = '0.9px';
+    if (!tags) {
+      tags = [];
+      const ov = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+      const boxes = [{x0: 0, y0: 0, x1: Math.min(W, 720), y1: 95}, {x0: W - 210, y0: 0, x1: W, y1: 48},
+        {x0: 0, y0: H - 430, x1: 300, y1: H}, {x0: W - 330, y0: H - 66, x1: W, y1: H}];
+      // try the orbit's two ends first (rings are far apart there), alternating sides ring by ring, then work inward
+      const side = (s, k) => (s ? 0.22 + k * 0.08 : Math.PI - 0.22 - k * 0.08);
+      let n = 0;
+      rings.forEach(R => {
+        if (R.iss) return;
+        const s0 = n++ % 2 === 0, ths = []; for (let k = 0; k <= 16; k++) ths.push(side(s0, k), side(!s0, k));
+        for (let k = 0; k <= 16; k++) ths.push(-side(s0, k), -side(!s0, k));   // fallback: the far half (still off the globe)
+        const text = String(window.V2_RING_LABEL(R.k) || R.k).toUpperCase(), tw = g.measureText(text).width + 10;
+        // a wide berth round the globe first; the innermost orbit never gets that far out, so then a narrower one
+        place: for (const clear of [1.3, 1.08]) for (const th of ths) {
+          const [x, y] = P(R, th), bx = {x0: x - tw / 2, x1: x + tw / 2, y0: y - 9, y1: y + 6};
+          if (bx.x0 < 6 || bx.x1 > W - 6 || bx.y1 > H - 6 || Math.hypot(x - cx, y - cy) < RE * clear || boxes.some(b => ov(bx, b))) continue;
+          boxes.push(bx); tags.push({R, text, x, y}); break place;
+        }
+      });
+    }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (const tg of tags) {
+      const on = focus === tg.R, dim = focus && !on ? 0.45 : 1;
+      g.strokeStyle = 'rgba(3,4,12,.9)'; g.lineWidth = 3.5; g.strokeText(tg.text, tg.x, tg.y - 1);
+      g.fillStyle = rgba(tg.R.kind.col.length === 7 ? tg.R.kind.col : '#E7C98B', (on ? 1 : 0.88) * dim); g.fillText(tg.text, tg.x, tg.y - 1);
+    }
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    g.textBaseline = 'alphabetic';
+  };
   const draw = () => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.drawImage(sky, 0, 0, W, H);
     const t = o.t, ease = 1 - Math.pow(1 - Math.min(1, o.age / 1.6), 3);
@@ -503,6 +539,7 @@ function coverDraw(box, d, again) {
     else star();
     o.frame++;
     rings.forEach(R => orbit(R, false)); order.filter(p => p.dep >= 0 && p !== hv).forEach(sat); if (hv && hv.dep >= 0) sat(hv);
+    ringTags(focus);   // [v2]
     if (globe && !still && ease >= 1) {                     // rockets: glow at lift-off, a plume, stages parting, the booster flying home, a ring at docking
       if (t >= o.nextLaunch && !o.rockets.length) { o.nextLaunch = t + 1.5; launch(t); }
       o.rockets = o.rockets.filter(r => { if ((t - r.t0) / r.T >= 1) { o.pulses.push({i: r.i, t0: t}); return false; } return true; });
